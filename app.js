@@ -1,11 +1,19 @@
 /* ============================================================================
- * DistributedLearn LMS — Application Logic & Course Content
+ * DistributedLearn LMS — Application Logic & Content
  * Topic: Microservices and Distributed Systems
- * Pure Vanilla JavaScript (no frameworks, no build step, works via file://)
+ * Security: Zero innerHTML (textContent + createElement/createElementNS only),
+ *           single-user config login, versioned storage (lms_v1),
+ *           error boundaries, 404 routing, and accessible controls.
  * ============================================================================ */
 
 (function () {
   "use strict";
+
+  // ==========================================================================
+  // SINGLE USER ACCOUNT CONFIGURATION
+  // Replace these two values with your real student name and student number.
+  // ==========================================================================
+  const USER = { name: "Juan Dela Cruz", studentNumber: "2024-00001" };
 
   // ==========================================================================
   // PRESENTATION SLOTS CONFIGURATION (EASY TO REPLACE LATER)
@@ -27,15 +35,15 @@
       moduleNumber: 1,
       title: "Monolith vs. Microservices",
       presenter: "Presenter: [Insert Presenter Name — Group Member 1]",
-      file: null,      // Replace with e.g. "slides/module1.pdf"
-      embedUrl: null   // Or e.g. "https://docs.google.com/presentation/d/.../embed"
+      file: null,
+      embedUrl: null
     },
     {
       moduleId: "mod2",
       moduleNumber: 2,
       title: "Service Discovery",
       presenter: "Presenter: [Insert Presenter Name — Group Member 2]",
-      file: null,      // Replace with e.g. "slides/module2.pdf"
+      file: null,
       embedUrl: null
     },
     {
@@ -43,7 +51,7 @@
       moduleNumber: 3,
       title: "Communication (REST, gRPC, Message Queues, Sync vs. Async)",
       presenter: "Presenter: [Insert Presenter Name — Group Member 3]",
-      file: null,      // Replace with e.g. "slides/module3.pdf"
+      file: null,
       embedUrl: null
     },
     {
@@ -51,13 +59,13 @@
       moduleNumber: 4,
       title: "Distributed Challenges (Latency, Consistency, CAP Theorem, Fault Tolerance)",
       presenter: "Presenter: [Insert Presenter Name — Group Member 4]",
-      file: null,      // Replace with e.g. "slides/module4.pdf"
+      file: null,
       embedUrl: null
     }
   ];
 
   // ==========================================================================
-  // COURSE MODULES & LESSON CONTENT
+  // COURSE MODULES & LESSON CONTENT (4 MODULES)
   // ==========================================================================
   const MODULES = [
     {
@@ -119,15 +127,14 @@
   ];
 
   // ==========================================================================
-  // ACTIVITIES CATALOG
+  // 5 GRADED ACTIVITIES (SIMULATOR IS UNGRADED AND SEPARATE)
   // ==========================================================================
   const ACTIVITIES = [
     { id: "quiz", title: "1. Mastery Quiz", topic: "All 4 Modules", shortLabel: "Quiz (10 Qs)" },
     { id: "architecture", title: "2. Monolith or Microservices?", topic: "Architecture Choice", shortLabel: "Monolith vs. Micro" },
     { id: "matching", title: "3. Drag & Drop Matching", topic: "Core Terminology", shortLabel: "Term Matching" },
-    { id: "discovery", title: "4. Service Discovery Simulator", topic: "Service Discovery", shortLabel: "Discovery Sim" },
-    { id: "communication", title: "5. Communication Picker", topic: "Sync vs. Async", shortLabel: "Comm Picker" },
-    { id: "distributed", title: "6. Distributed Challenges", topic: "CAP & Resilience", shortLabel: "CAP & Challenges" }
+    { id: "communication", title: "4. Communication Picker", topic: "Sync vs. Async", shortLabel: "Comm Picker" },
+    { id: "distributed", title: "5. Distributed Challenges", topic: "CAP & Resilience", shortLabel: "CAP & Challenges" }
   ];
 
   // ==========================================================================
@@ -140,38 +147,50 @@
       options: [
         "Monoliths automatically scale infinitely without load balancers",
         "Lower operational overhead, simpler debugging, and easier refactoring while domain boundaries are still unclear",
-        "Monoliths cannot experience bugs or downtime",
-        "Microservices do not support relational databases"
+        "Monoliths cannot experience runtime exceptions or downtime",
+        "Microservices cannot connect to relational SQL databases"
       ],
       correctIndex: 1,
-      explanation:
-        "Early in a product's life, domain boundaries change quickly. A modular monolith avoids distributed debugging, network latency, and multi-service CI/CD complexity until scale or team size justifies splitting."
+      optionExplanations: [
+        "Incorrect: Monoliths still require horizontal replicas behind a load balancer when scaling.",
+        "Correct: Early domain boundaries shift rapidly; a modular monolith avoids network hops and multi-service deployment overhead.",
+        "Incorrect: Any software architecture can suffer bugs or crashes if unhandled exceptions occur.",
+        "Incorrect: Microservices routinely use relational SQL databases—each service simply owns its own schema."
+      ]
     },
     {
       topic: "Monolith vs. Microservices",
-      question: "What is a major anti-pattern when building microservices?",
+      question: "Which practice is a classic microservices anti-pattern that creates tight coupling?",
       options: [
         "Giving each microservice its own independent CI/CD pipeline",
         "Having multiple microservices read and write directly to the exact same shared database tables",
         "Routing external client requests through an API Gateway",
-        "Deploying services inside isolated containers"
+        "Deploying each service inside an isolated container"
       ],
       correctIndex: 1,
-      explanation:
-        "Sharing a database across microservices creates hidden schema coupling: a column change in one service breaks other services, defeating independent deployability."
+      optionExplanations: [
+        "Incorrect: Independent CI/CD pipelines are a best practice that enables autonomous deployments.",
+        "Correct: Shared database tables create hidden schema coupling—changing one column can break multiple services.",
+        "Incorrect: An API Gateway is a standard pattern for routing, auth, and rate limiting.",
+        "Incorrect: Containers provide clean dependency and runtime isolation for microservices."
+      ]
     },
     {
       topic: "Service Discovery",
-      question: "Why are hardcoded IP addresses problematic in a microservices environment?",
+      question: "Why are hardcoded IP addresses problematic in a cloud microservices architecture?",
       options: [
-        "IP addresses cannot carry HTTP traffic",
+        "IPv4 addresses cannot carry HTTP/REST traffic",
         "Auto-scaling, container restarts, and rolling deployments constantly assign new dynamic IPs",
         "Service registries forbid numeric IP addresses",
-        "DNS is faster than memory access"
+        "Hardcoded IPs disable TLS certificates permanently"
       ],
       correctIndex: 1,
-      explanation:
-        "Cloud instances scale up, crash, and redeploy frequently, receiving new ephemeral IPs. Service discovery dynamically tracks live instance locations."
+      optionExplanations: [
+        "Incorrect: HTTP traffic runs routinely over IPv4 and IPv6 addresses.",
+        "Correct: Ephemeral containers spin up and terminate dynamically, so callers must look up live addresses via discovery.",
+        "Incorrect: Service registries specifically store IP addresses and port numbers for running instances.",
+        "Incorrect: TLS certificates typically bind to hostnames/SANs, not because IPs are hardcoded."
+      ]
     },
     {
       topic: "Service Discovery",
@@ -179,95 +198,123 @@
       options: [
         "The end-user web browser directly",
         "A router, API gateway, or load balancer",
-        "The database query planner",
-        "The source code compiler"
+        "The database query optimizer",
+        "The compiler linker during build time"
       ],
       correctIndex: 1,
-      explanation:
-        "With server-side discovery, the caller sends requests to a known load balancer or gateway, which looks up healthy targets in the service registry and forwards the traffic."
+      optionExplanations: [
+        "Incorrect: External browsers call a public gateway/load balancer, never the internal service registry directly.",
+        "Correct: In server-side discovery, the caller sends requests to a load balancer/router, which queries the registry and forwards traffic.",
+        "Incorrect: A database query optimizer plans SQL execution, not network service routing.",
+        "Incorrect: Service discovery happens dynamically at runtime, not during compilation."
+      ]
     },
     {
       topic: "Service Discovery",
-      question: "How does a Service Registry detect that a registered service instance has suddenly crashed without gracefully deregistering?",
+      question: "How does a Service Registry detect that a registered service instance crashed abruptly without deregistering?",
       options: [
-        "By waiting for a manual email from the developer",
-        "Through missed periodic heartbeats or failed active health checks (TTL expiration)",
+        "By waiting for a manual ticket from an engineer",
+        "Through missed periodic heartbeats or failed health-check probes (TTL expiration)",
         "By recompiling the service registry binary",
-        "By shutting down all remaining services"
+        "By shutting down all healthy instances in the cluster"
       ],
       correctIndex: 1,
-      explanation:
-        "Instances send periodic heartbeats (or respond to health-check probes). If heartbeats stop before the Time-To-Live (TTL) expires, the registry marks the instance unhealthy and evicts it."
+      optionExplanations: [
+        "Incorrect: Cloud clusters heal automatically in seconds without manual human intervention.",
+        "Correct: When heartbeats stop or health checks fail past the Time-To-Live (TTL), the registry evicts the dead instance.",
+        "Incorrect: Recompiling binaries has nothing to do with runtime instance health tracking.",
+        "Incorrect: Evicting one crashed node protects healthy instances rather than shutting them down."
+      ]
     },
     {
       topic: "Communication",
-      question: "Which advantage makes gRPC popular for internal service-to-service communication over standard JSON/REST?",
+      question: "Which feature makes gRPC popular for internal service-to-service calls compared to JSON over HTTP/1.1?",
       options: [
-        "It uses compact binary Protocol Buffers over HTTP/2, reducing payload size and serialization overhead",
-        "It requires zero schema definition and sends plain HTML",
-        "It works only for asynchronous email queues",
-        "It eliminates the need for networks"
+        "Compact binary Protocol Buffers over HTTP/2 multiplexing, reducing payload size and serialization latency",
+        "Zero schema contracts and plain HTML payloads",
+        "Guaranteed offline delivery when the receiver is down",
+        "Elimination of all TCP/IP network hops"
       ],
       correctIndex: 0,
-      explanation:
-        "gRPC uses strongly-typed Protocol Buffers and HTTP/2 multiplexing, making internal RPC calls significantly smaller and faster than text-based JSON over HTTP/1.1."
+      optionExplanations: [
+        "Correct: Binary Protobuf payloads are smaller/faster to parse than JSON, and HTTP/2 multiplexes concurrent streams.",
+        "Incorrect: gRPC strictly uses .proto schema contracts, not untyped HTML.",
+        "Incorrect: gRPC is synchronous RPC; offline buffering requires a message broker.",
+        "Incorrect: gRPC still communicates over TCP/IP networks between services."
+      ]
     },
     {
       topic: "Communication",
-      question: "A customer places an order and needs a receipt emailed and inventory analytics updated. Why should these side effects use a message queue?",
+      question: "A customer places an order and needs an email receipt and analytics update. Why use a message queue for those side effects?",
       options: [
-        "Message queues force the user's browser to wait until analytics finish",
-        "The checkout API can respond immediately while background workers process emails and analytics asynchronously",
-        "Message queues delete failed orders automatically",
-        "Email servers only understand Protocol Buffers"
+        "Message queues force the customer's browser to wait until analytics finish",
+        "Checkout can respond immediately while background workers process emails and analytics asynchronously",
+        "Message queues automatically delete failed customer orders",
+        "Email servers can only parse binary Protocol Buffers"
       ],
       correctIndex: 1,
-      explanation:
-        "Publishing an OrderPlaced event to a message broker decouples checkout latency from slower downstream work and buffers spikes if a consumer slows down."
+      optionExplanations: [
+        "Incorrect: Queues do the opposite—they avoid making the user wait on slow downstream work.",
+        "Correct: Publishing an OrderPlaced event decouples checkout response time from email/analytics workers.",
+        "Incorrect: Brokers retain and retry messages (or move them to dead-letter queues) rather than silently deleting orders.",
+        "Incorrect: Email servers use SMTP/MIME text formats, not Protobuf."
+      ]
     },
     {
       topic: "Distributed Challenges",
-      question: "What does the CAP theorem state about a distributed data store during a network partition (P)?",
+      question: "According to the CAP theorem, when a network partition (P) occurs, what trade-off must a distributed data store make?",
       options: [
-        "It can simultaneously guarantee both 100% Consistency and 100% Availability",
-        "It must choose between Consistency (returning the latest write or an error) and Availability (returning a possibly stale response)",
-        "It must shut down permanently until hardware is replaced",
-        "Partition tolerance is optional in multi-datacenter networks"
+        "Guarantee both 100% linearizable Consistency and 100% Availability simultaneously",
+        "Choose between Consistency (latest write or error) and Availability (always respond, possibly with stale data)",
+        "Shut down permanently until all fiber cables are replaced",
+        "Disable Partition Tolerance on multi-region clusters"
       ],
       correctIndex: 1,
-      explanation:
-        "Because network partitions happen in real distributed systems, nodes cut off from each other cannot both sync writes immediately and stay writable without risking stale data—so you choose CP or AP."
+      optionExplanations: [
+        "Incorrect: CAP proves a distributed system cannot guarantee both C and A simultaneously during a partition.",
+        "Correct: During a partition, nodes cannot sync writes immediately while staying writable everywhere—so you choose CP or AP.",
+        "Incorrect: Distributed databases continue operating in either CP (majority quorum) or AP (eventual) mode.",
+        "Incorrect: Network partitions are physical faults in real networks; you cannot opt out of them."
+      ]
     },
     {
       topic: "Distributed Challenges",
-      question: "What is the primary purpose of the Circuit Breaker pattern?",
+      question: "What is the primary goal of the Circuit Breaker pattern?",
       options: [
-        "To encrypt passwords inside a database",
-        "To stop calling a failing downstream service temporarily so failures do not cascade and exhaust caller threads",
-        "To increase CPU clock speed during high traffic",
+        "To encrypt user passwords inside a relational database",
+        "To fail fast when a downstream dependency repeatedly fails, preventing cascading thread exhaustion",
+        "To overclock server CPUs during traffic spikes",
         "To merge microservices back into a monolith at runtime"
       ],
       correctIndex: 1,
-      explanation:
-        "When a dependency repeatedly times out, an open circuit breaker fails fast instead of piling up blocked threads, giving the struggling service breathing room to recover."
+      optionExplanations: [
+        "Incorrect: Password hashing uses algorithms like Argon2 or bcrypt, not circuit breakers.",
+        "Correct: An open circuit breaker stops hammering a failing dependency so caller threads don't pile up and crash upstream services.",
+        "Incorrect: Circuit breakers manage network failure isolation, not CPU hardware frequency.",
+        "Incorrect: Services remain separate; circuit breakers simply guard remote calls between them."
+      ]
     },
     {
       topic: "Distributed Challenges",
-      question: "Why should network retry logic on payment or order-creation endpoints be paired with idempotency keys?",
+      question: "Why should automatic retries on payment endpoints be paired with idempotency keys?",
       options: [
-        "So retrying a timed-out request does not accidentally charge the customer or create duplicate orders twice",
-        "So the database skips validation checks",
+        "So retrying a timed-out request does not accidentally charge the customer twice",
+        "So the server skips balance and fraud validation",
         "To disable TLS encryption for faster retries",
-        "To convert synchronous REST calls into SQL joins"
+        "To convert HTTP requests into local SQL joins"
       ],
       correctIndex: 0,
-      explanation:
-        "A request may succeed on the server even though the response was lost in transit. An idempotency key ensures the server recognizes a retried request and applies the effect only once."
+      optionExplanations: [
+        "Correct: A charge may succeed even if the HTTP response drops; an idempotency key lets the server deduplicate retries safely.",
+        "Incorrect: Validation still runs on the first request; idempotency only prevents duplicate side effects on retries.",
+        "Incorrect: Retries should always remain encrypted over HTTPS/TLS.",
+        "Incorrect: Idempotency keys operate at the API/application layer, not as SQL joins."
+      ]
     }
   ];
 
   // ==========================================================================
-  // ACTIVITY 2 DATA: MONOLITH OR MICROSERVICES SCENARIOS
+  // ACTIVITY 2: MONOLITH OR MICROSERVICES?
   // ==========================================================================
   const ARCH_SCENARIOS = [
     {
@@ -327,7 +374,7 @@
   ];
 
   // ==========================================================================
-  // ACTIVITY 3 DATA: DRAG & DROP MATCHING
+  // ACTIVITY 3: DRAG & DROP MATCHING
   // ==========================================================================
   const MATCHING_ITEMS = [
     {
@@ -369,67 +416,14 @@
   ];
 
   // ==========================================================================
-  // ACTIVITY 4 DATA: SERVICE DISCOVERY CHECKPOINT QUESTIONS
-  // ==========================================================================
-  const DISCOVERY_QUESTIONS = [
-    {
-      question: "When you click 'Send Lookup & Request', what information does the Service Registry provide?",
-      options: [
-        "The live IP address and port list of registered instances for that service name",
-        "The entire source code of the microservice",
-        "The user's encrypted password hash",
-        "A permanent static IP that never changes even if containers crash"
-      ],
-      correctIndex: 0,
-      explanation:
-        "The registry maps logical service names (like 'order-service') to current network endpoints (IP:port) and health metadata."
-    },
-    {
-      question: "If an instance crashes abruptly without deregistering, what happens before its heartbeat TTL expires?",
-      options: [
-        "It disappears instantly in zero nanoseconds",
-        "The registry still holds a stale entry until a heartbeat check fails/expires and evicts it",
-        "The database automatically shuts down",
-        "The client permanently deletes the service name"
-      ],
-      correctIndex: 1,
-      explanation:
-        "Because crashes are ungraceful, the registry briefly holds a stale entry until missed heartbeats trigger eviction—requiring client/LB retries for resilience."
-    },
-    {
-      question: "Compare Client-Side vs. Server-Side discovery: which statement is true?",
-      options: [
-        "Server-side discovery puts registry lookup logic inside every client microservice",
-        "Client-side discovery removes the intermediate load balancer hop, while server-side discovery hides registry logic behind a router/LB",
-        "Neither approach uses a Service Registry",
-        "Client-side discovery only works with monoliths"
-      ],
-      correctIndex: 1,
-      explanation:
-        "In client-side discovery, the client fetches instances and load-balances directly (fewer hops, more client library code). Server-side shifts that work to a shared load balancer."
-    },
-    {
-      question: "Why might a company using Python, Go, Node.js, and Java microservices prefer Server-Side Discovery?",
-      options: [
-        "They avoid re-implementing discovery and load-balancing client libraries in four different languages",
-        "Python cannot open TCP sockets",
-        "Server-side discovery requires no network calls",
-        "It guarantees zero latency"
-      ],
-      correctIndex: 0,
-      explanation:
-        "Centralizing discovery in a load balancer or service mesh avoids maintaining identical discovery/retry logic across every programming language."
-    }
-  ];
-
-  // ==========================================================================
-  // ACTIVITY 5 DATA: COMMUNICATION PICKER
+  // ACTIVITY 4: COMMUNICATION PICKER
   // ==========================================================================
   const COMM_SCENARIOS = [
     {
       id: "comm1",
       situation: "Order placed -> send confirmation email without blocking the customer's checkout response.",
       answer: "async",
+      technology: "Message Queue / Event Bus (e.g., RabbitMQ or Kafka)",
       feedback:
         "Asynchronous (Message Queue / Event Bus) is best! The Order Service publishes an OrderPlaced event and returns 201 Created immediately while the Notification Service sends the email in the background."
     },
@@ -437,13 +431,15 @@
       id: "comm2",
       situation: "User clicks 'Sign In' -> verify username and password right now before granting dashboard access.",
       answer: "sync",
+      technology: "REST over HTTPS",
       feedback:
-        "Synchronous (REST or gRPC) is required because the caller cannot proceed without an immediate pass/fail authentication decision."
+        "Synchronous (REST over HTTPS) is required because the caller cannot proceed without an immediate pass/fail authentication decision."
     },
     {
       id: "comm3",
       situation: "User uploads a 500 MB lecture video -> transcode it into 1080p, 720p, and 480p streams.",
       answer: "async",
+      technology: "Message Queue / Job Queue (e.g., RabbitMQ or SQS)",
       feedback:
         "Asynchronous (Message Queue) fits heavy, slow processing. Keeping an HTTP connection open for minutes would time out; queuing jobs lets worker nodes process videos reliably."
     },
@@ -451,13 +447,15 @@
       id: "comm4",
       situation: "Checkout service queries internal Inventory Service for live stock count before finalizing payment (sub-15ms budget).",
       answer: "sync",
+      technology: "gRPC (Protobuf over HTTP/2)",
       feedback:
-        "Synchronous (especially gRPC for low internal latency) is appropriate here because checkout needs an immediate, authoritative answer before charging the card."
+        "Synchronous (gRPC for low internal latency) is appropriate here because checkout needs an immediate, authoritative answer before charging the card."
     },
     {
       id: "comm5",
       situation: "IoT weather sensors emit 40,000 temperature readings per second into an analytics pipeline.",
       answer: "async",
+      technology: "Event Streaming Broker (e.g., Apache Kafka)",
       feedback:
         "Asynchronous (Event Streaming / Kafka) absorbs huge burst throughput and lets multiple analytics consumers read at their own pace without crashing producers."
     },
@@ -465,13 +463,14 @@
       id: "comm6",
       situation: "Mobile app opens the Profile screen -> fetch the user's current name, avatar URL, and bio.",
       answer: "sync",
+      technology: "REST over HTTP",
       feedback:
         "Synchronous (REST/HTTP) request-response is ideal when a UI screen needs data immediately to render for the user."
     }
   ];
 
   // ==========================================================================
-  // ACTIVITY 6 DATA: DISTRIBUTED CHALLENGES (CAP PICK TWO + SCENARIOS)
+  // ACTIVITY 5: DISTRIBUTED CHALLENGES (CAP PICK TWO + FAILURE SCENARIOS)
   // ==========================================================================
   const CAP_SCENARIOS = [
     {
@@ -552,51 +551,72 @@
   ];
 
   // ==========================================================================
-  // STATE & STORAGE HELPERS
+  // SAFE DOM BUILDERS (ZERO innerHTML — textContent & createElementNS ONLY)
   // ==========================================================================
-  const SESSION_KEY = "dlms_current_student_v1";
+  const SVG_NS = "http://www.w3.org/2000/svg";
 
-  function storageKeyForStudent(studentId) {
-    const safeId = String(studentId || "guest").trim().toLowerCase().replace(/[^a-z0-9_-]/g, "_");
-    return "dlms_progress_v1_" + safeId;
-  }
-
-  function createEmptyProgress() {
-    const scores = {};
-    ACTIVITIES.forEach((act) => {
-      scores[act.id] = { attempts: 0, latest: null, best: null };
-    });
-    return {
-      completedModules: [],
-      scores: scores,
-      completedAt: null
-    };
-  }
-
-  function safeReadJSON(key) {
-    try {
-      const raw = window.localStorage.getItem(key);
-      return raw ? JSON.parse(raw) : null;
-    } catch (e) {
-      return null;
+  function clearNode(node) {
+    if (!node) return;
+    while (node.firstChild) {
+      node.removeChild(node.firstChild);
     }
   }
 
-  function safeWriteJSON(key, val) {
-    try {
-      window.localStorage.setItem(key, JSON.stringify(val));
-    } catch (e) {
-      // Ignore storage quota errors gracefully
+  function appendChildSafe(parent, child) {
+    if (child === null || child === undefined || child === false) return;
+    if (Array.isArray(child)) {
+      child.forEach((c) => appendChildSafe(parent, c));
+    } else if (child instanceof Node) {
+      parent.appendChild(child);
+    } else {
+      parent.appendChild(document.createTextNode(String(child)));
     }
   }
 
-  function escapeHtml(str) {
-    return String(str)
-      .replace(/&/g, "&amp;")
-      .replace(/</g, "&lt;")
-      .replace(/>/g, "&gt;")
-      .replace(/"/g, "&quot;")
-      .replace(/'/g, "&#39;");
+  function dom(tag, props, children) {
+    const el = document.createElement(tag);
+    if (props) {
+      Object.keys(props).forEach((key) => {
+        const val = props[key];
+        if (val === undefined || val === null || val === false) return;
+        if (key === "className") {
+          el.className = val;
+        } else if (key === "text") {
+          el.textContent = String(val);
+        } else if (key === "styleWidth") {
+          el.style.width = String(val);
+        } else if (key === "attrs") {
+          Object.keys(val).forEach((attr) => {
+            if (val[attr] !== undefined && val[attr] !== null) {
+              el.setAttribute(attr, String(val[attr]));
+            }
+          });
+        } else if (key === "on") {
+          Object.keys(val).forEach((evt) => {
+            el.addEventListener(evt, val[evt]);
+          });
+        } else if (key in el) {
+          el[key] = val;
+        } else {
+          el.setAttribute(key, String(val));
+        }
+      });
+    }
+    appendChildSafe(el, children);
+    return el;
+  }
+
+  function svgEl(tag, attrs, children) {
+    const el = document.createElementNS(SVG_NS, tag);
+    if (attrs) {
+      Object.keys(attrs).forEach((k) => {
+        if (attrs[k] !== undefined && attrs[k] !== null) {
+          el.setAttribute(k, String(attrs[k]));
+        }
+      });
+    }
+    appendChildSafe(el, children);
+    return el;
   }
 
   function shuffleArray(arr) {
@@ -610,39 +630,147 @@
     return copy;
   }
 
-  // Runtime state (resets on page reload, while progress/login persist in localStorage)
-  const appState = {
-    student: null,
-    progress: createEmptyProgress(),
-    currentSection: "dashboard",
-    activeActivity: "quiz",
-    runtime: {
-      quiz: { answers: {}, saved: false },
+  // ==========================================================================
+  // VERSIONED STORAGE & CORRUPTION GUARDS (SINGLE USER)
+  // ==========================================================================
+  const STORAGE_VERSION = 1;
+  const SESSION_KEY = "lms_v1_session";
+  const VALID_ROUTES = ["dashboard", "lessons", "simulator", "activities", "progress"];
+
+  function progressKeyFor(studentNumber) {
+    return "lms_v1_progress_" + String(studentNumber).replace(/[^a-zA-Z0-9_-]/g, "_");
+  }
+
+  function runtimeKeyFor(studentNumber) {
+    return "lms_v1_runtime_" + String(studentNumber).replace(/[^a-zA-Z0-9_-]/g, "_");
+  }
+
+  function safeStorageGet(key) {
+    try {
+      const raw = window.localStorage.getItem(key);
+      if (!raw) return { ok: true, value: null };
+      return { ok: true, value: JSON.parse(raw) };
+    } catch (err) {
+      return { ok: false, value: null, error: err };
+    }
+  }
+
+  function safeStorageSet(key, value) {
+    try {
+      window.localStorage.setItem(key, JSON.stringify(value));
+      return true;
+    } catch (err) {
+      return false;
+    }
+  }
+
+  function safeStorageRemove(key) {
+    try {
+      window.localStorage.removeItem(key);
+    } catch (err) {
+      // Ignore storage errors gracefully
+    }
+  }
+
+  function createEmptyProgress() {
+    const scores = {};
+    ACTIVITIES.forEach((act) => {
+      scores[act.id] = { attempts: 0, latest: null, best: null };
+    });
+    return {
+      version: STORAGE_VERSION,
+      completedModules: [],
+      scores: scores,
+      completedAt: null
+    };
+  }
+
+  function sanitizeProgress(raw) {
+    const clean = createEmptyProgress();
+    let corrupted = false;
+
+    if (!raw || typeof raw !== "object" || raw.version !== STORAGE_VERSION) {
+      return { progress: clean, corrupted: Boolean(raw) };
+    }
+
+    if (Array.isArray(raw.completedModules)) {
+      const validIds = new Set(MODULES.map((m) => m.id));
+      const seen = new Set();
+      raw.completedModules.forEach((id) => {
+        if (typeof id === "string" && validIds.has(id) && !seen.has(id)) {
+          seen.add(id);
+          clean.completedModules.push(id);
+        } else {
+          corrupted = true;
+        }
+      });
+    } else {
+      corrupted = true;
+    }
+
+    if (raw.scores && typeof raw.scores === "object") {
+      ACTIVITIES.forEach((act) => {
+        const s = raw.scores[act.id];
+        if (!s || typeof s !== "object") {
+          corrupted = true;
+          return;
+        }
+        const attempts = Number.isInteger(s.attempts) && s.attempts >= 0 && s.attempts <= 10000 ? s.attempts : null;
+        const latest =
+          s.latest === null || (Number.isInteger(s.latest) && s.latest >= 0 && s.latest <= 100) ? s.latest : undefined;
+        const best =
+          s.best === null || (Number.isInteger(s.best) && s.best >= 0 && s.best <= 100) ? s.best : undefined;
+
+        if (attempts === null || latest === undefined || best === undefined) {
+          corrupted = true;
+          return;
+        }
+        if (attempts === 0 && (latest !== null || best !== null)) {
+          corrupted = true;
+          return;
+        }
+        if (attempts > 0 && (latest === null || best === null || best < latest)) {
+          corrupted = true;
+          return;
+        }
+        clean.scores[act.id] = { attempts: attempts, latest: latest, best: best };
+      });
+    } else {
+      corrupted = true;
+    }
+
+    if (raw.completedAt === null || (typeof raw.completedAt === "string" && raw.completedAt.trim().length > 0 && raw.completedAt.length <= 60)) {
+      clean.completedAt = raw.completedAt ? raw.completedAt.trim() : null;
+    } else {
+      corrupted = true;
+    }
+
+    return { progress: clean, corrupted: corrupted };
+  }
+
+  function createQuizRuntime() {
+    const questionOrder = shuffleArray(QUIZ_QUESTIONS.map((_, idx) => idx));
+    const optionOrders = QUIZ_QUESTIONS.map((q) => shuffleArray(q.options.map((_, idx) => idx)));
+    return {
+      questionOrder: questionOrder,
+      optionOrders: optionOrders,
+      currentStep: 0,
+      answers: {},
+      saved: false
+    };
+  }
+
+  function createEmptyRuntime() {
+    return {
+      version: STORAGE_VERSION,
+      activeActivity: "quiz",
+      quiz: createQuizRuntime(),
       architecture: { answers: {}, saved: false },
       matching: {
-        shuffledTerms: shuffleArray(MATCHING_ITEMS),
+        termOrder: shuffleArray(MATCHING_ITEMS.map((m) => m.id)),
         placements: {},
         selectedTerm: null,
         checked: false,
-        saved: false
-      },
-      discovery: {
-        mode: "client",
-        instances: [
-          { id: "inst-1", name: "order-service-1", address: "10.0.1.11:8080", status: "UP" },
-          { id: "inst-2", name: "order-service-2", address: "10.0.1.12:8080", status: "UP" }
-        ],
-        nextNum: 3,
-        rrIndex: 0,
-        lastTrace: {
-          activeNode: "idle",
-          message: "Ready. Register instances, simulate a crash, or trigger a Client Lookup."
-        },
-        logs: [
-          "[Registry] Initialized with order-service-1 (10.0.1.11:8080) and order-service-2 (10.0.1.12:8080)."
-        ],
-        observed: { registered: false, crashed: false, lookup: false, switched: false },
-        answers: {},
         saved: false
       },
       communication: { answers: {}, saved: false },
@@ -652,49 +780,256 @@
         distAnswers: {},
         saved: false
       }
-    }
-  };
+    };
+  }
 
-  function loadStudentProgress(student) {
-    const saved = safeReadJSON(storageKeyForStudent(student.id));
-    const base = createEmptyProgress();
-    if (saved && typeof saved === "object") {
-      if (Array.isArray(saved.completedModules)) {
-        base.completedModules = saved.completedModules.filter((id) =>
-          MODULES.some((m) => m.id === id)
-        );
+  function isValidIndexPermutation(arr, len) {
+    if (!Array.isArray(arr) || arr.length !== len) return false;
+    const seen = new Set();
+    for (let i = 0; i < len; i++) {
+      if (!Number.isInteger(arr[i]) || arr[i] < 0 || arr[i] >= len || seen.has(arr[i])) return false;
+      seen.add(arr[i]);
+    }
+    return true;
+  }
+
+  function sanitizeRuntime(raw) {
+    const clean = createEmptyRuntime();
+    if (!raw || typeof raw !== "object" || raw.version !== STORAGE_VERSION) {
+      return clean;
+    }
+
+    if (ACTIVITIES.some((a) => a.id === raw.activeActivity)) {
+      clean.activeActivity = raw.activeActivity;
+    }
+
+    if (raw.quiz && typeof raw.quiz === "object") {
+      const qLen = QUIZ_QUESTIONS.length;
+      if (
+        isValidIndexPermutation(raw.quiz.questionOrder, qLen) &&
+        Array.isArray(raw.quiz.optionOrders) &&
+        raw.quiz.optionOrders.length === qLen &&
+        raw.quiz.optionOrders.every((ord, i) => isValidIndexPermutation(ord, QUIZ_QUESTIONS[i].options.length))
+      ) {
+        clean.quiz.questionOrder = raw.quiz.questionOrder.slice();
+        clean.quiz.optionOrders = raw.quiz.optionOrders.map((o) => o.slice());
+        if (Number.isInteger(raw.quiz.currentStep) && raw.quiz.currentStep >= 0 && raw.quiz.currentStep <= qLen) {
+          clean.quiz.currentStep = raw.quiz.currentStep;
+        }
+        if (raw.quiz.answers && typeof raw.quiz.answers === "object") {
+          Object.keys(raw.quiz.answers).forEach((k) => {
+            const qIdx = Number(k);
+            const ans = raw.quiz.answers[k];
+            if (Number.isInteger(qIdx) && qIdx >= 0 && qIdx < qLen && Number.isInteger(ans) && ans >= 0 && ans < 4) {
+              clean.quiz.answers[qIdx] = ans;
+            }
+          });
+        }
+        clean.quiz.saved = Boolean(raw.quiz.saved);
       }
-      if (saved.scores && typeof saved.scores === "object") {
-        ACTIVITIES.forEach((act) => {
-          const s = saved.scores[act.id];
-          if (s && typeof s === "object") {
-            base.scores[act.id] = {
-              attempts: Number(s.attempts) || 0,
-              latest: typeof s.latest === "number" ? s.latest : null,
-              best: typeof s.best === "number" ? s.best : null
-            };
+    }
+
+    if (raw.architecture && typeof raw.architecture === "object") {
+      if (raw.architecture.answers && typeof raw.architecture.answers === "object") {
+        ARCH_SCENARIOS.forEach((sc) => {
+          const val = raw.architecture.answers[sc.id];
+          if (val === "monolith" || val === "microservices") {
+            clean.architecture.answers[sc.id] = val;
           }
         });
       }
-      if (saved.completedAt) {
-        base.completedAt = saved.completedAt;
-      }
+      clean.architecture.saved = Boolean(raw.architecture.saved);
     }
-    appState.progress = base;
+
+    if (raw.matching && typeof raw.matching === "object") {
+      const validIds = new Set(MATCHING_ITEMS.map((m) => m.id));
+      if (
+        Array.isArray(raw.matching.termOrder) &&
+        raw.matching.termOrder.length === MATCHING_ITEMS.length &&
+        new Set(raw.matching.termOrder).size === MATCHING_ITEMS.length &&
+        raw.matching.termOrder.every((id) => validIds.has(id))
+      ) {
+        clean.matching.termOrder = raw.matching.termOrder.slice();
+      }
+      if (raw.matching.placements && typeof raw.matching.placements === "object") {
+        const usedTerms = new Set();
+        MATCHING_ITEMS.forEach((item) => {
+          const termId = raw.matching.placements[item.id];
+          if (typeof termId === "string" && validIds.has(termId) && !usedTerms.has(termId)) {
+            clean.matching.placements[item.id] = termId;
+            usedTerms.add(termId);
+          }
+        });
+      }
+      if (typeof raw.matching.selectedTerm === "string" && validIds.has(raw.matching.selectedTerm)) {
+        clean.matching.selectedTerm = raw.matching.selectedTerm;
+      }
+      clean.matching.checked = Boolean(raw.matching.checked);
+      clean.matching.saved = Boolean(raw.matching.saved);
+    }
+
+    if (raw.communication && typeof raw.communication === "object") {
+      if (raw.communication.answers && typeof raw.communication.answers === "object") {
+        COMM_SCENARIOS.forEach((sc) => {
+          const val = raw.communication.answers[sc.id];
+          if (val === "sync" || val === "async") {
+            clean.communication.answers[sc.id] = val;
+          }
+        });
+      }
+      clean.communication.saved = Boolean(raw.communication.saved);
+    }
+
+    if (raw.distributed && typeof raw.distributed === "object") {
+      CAP_SCENARIOS.forEach((cap) => {
+        if (raw.distributed.capSelections && Array.isArray(raw.distributed.capSelections[cap.id])) {
+          clean.distributed.capSelections[cap.id] = raw.distributed.capSelections[cap.id]
+            .filter((x) => x === "C" || x === "A" || x === "P")
+            .filter((x, i, a) => a.indexOf(x) === i)
+            .slice(0, 2);
+        }
+        if (raw.distributed.capChecked && raw.distributed.capChecked[cap.id]) {
+          if (clean.distributed.capSelections[cap.id].length === 2) {
+            clean.distributed.capChecked[cap.id] = true;
+          }
+        }
+      });
+      if (raw.distributed.distAnswers && typeof raw.distributed.distAnswers === "object") {
+        DIST_SCENARIOS.forEach((sc) => {
+          const val = raw.distributed.distAnswers[sc.id];
+          if (Number.isInteger(val) && val >= 0 && val < sc.options.length) {
+            clean.distributed.distAnswers[sc.id] = val;
+          }
+        });
+      }
+      clean.distributed.saved = Boolean(raw.distributed.saved);
+    }
+
+    return clean;
+  }
+
+  // ==========================================================================
+  // UNGRADED CLIENT-SERVER SIMULATOR STATE (EPHEMERAL — NEVER SAVED TO PROGRESS)
+  // ==========================================================================
+  function createInitialSimulatorState() {
+    return {
+      mode: "client",
+      selectedInstanceId: "order-1",
+      rrOrderIndex: 0,
+      animating: false,
+      activeBoxes: [],
+      activeServiceId: null,
+      packetText: "Ready — choose a discovery mode and click Send request.",
+      packetError: false,
+      explainerTitle: "Waiting for your next action",
+      explainerText:
+        "Use the buttons above to register/deregister services, send a request, or crash a service to watch how the registry and failover behave.",
+      timers: [],
+      instances: [
+        {
+          id: "order-1",
+          serviceName: "Order Service",
+          label: "Order Service #1",
+          address: "10.0.0.2:8080",
+          endpoint: "GET /orders",
+          registered: true,
+          status: "UP",
+          registryHealth: "HEALTHY",
+          healthCountdown: 0
+        },
+        {
+          id: "order-2",
+          serviceName: "Order Service",
+          label: "Order Service #2",
+          address: "10.0.0.3:8080",
+          endpoint: "GET /orders",
+          registered: true,
+          status: "UP",
+          registryHealth: "HEALTHY",
+          healthCountdown: 0
+        },
+        {
+          id: "payment-1",
+          serviceName: "Payment Service",
+          label: "Payment Service #1",
+          address: "10.0.0.4:8080",
+          endpoint: "POST /payments",
+          registered: true,
+          status: "UP",
+          registryHealth: "HEALTHY",
+          healthCountdown: 0
+        }
+      ],
+      logs: [
+        "Registry initialized: Order Service #1 (10.0.0.2:8080), Order Service #2 (10.0.0.3:8080), Payment Service #1 (10.0.0.4:8080)."
+      ]
+    };
+  }
+
+  // ==========================================================================
+  // APPLICATION STATE
+  // ==========================================================================
+  const appState = {
+    student: null,
+    progress: createEmptyProgress(),
+    runtime: createEmptyRuntime(),
+    simulator: createInitialSimulatorState(),
+    currentSection: "dashboard",
+    invalidRouteHash: "",
+    pptFallbackActive: {}
+  };
+
+  function isCertificateUnlocked(progress) {
+    if (!progress || !Array.isArray(progress.completedModules) || !progress.scores) return false;
+    const allModulesDone = MODULES.every((m) => progress.completedModules.includes(m.id));
+    if (!allModulesDone) return false;
+
+    return ACTIVITIES.every((act) => {
+      const sc = progress.scores[act.id];
+      return (
+        sc &&
+        Number.isInteger(sc.attempts) &&
+        sc.attempts >= 1 &&
+        Number.isInteger(sc.latest) &&
+        sc.latest >= 0 &&
+        sc.latest <= 100 &&
+        Number.isInteger(sc.best) &&
+        sc.best >= 0 &&
+        sc.best <= 100 &&
+        sc.best >= sc.latest
+      );
+    });
+  }
+
+  function loadStudentData(student) {
+    const progRes = safeStorageGet(progressKeyFor(student.studentNumber));
+    const sanitized = sanitizeProgress(progRes.value);
+    appState.progress = sanitized.progress;
+    if (!progRes.ok || sanitized.corrupted) {
+      safeStorageSet(progressKeyFor(student.studentNumber), appState.progress);
+      showToast("Corrupted progress data was detected and safely reset to defaults.");
+    }
+
+    const runRes = safeStorageGet(runtimeKeyFor(student.studentNumber));
+    appState.runtime = sanitizeRuntime(runRes.ok ? runRes.value : null);
+    saveRuntime();
   }
 
   function saveProgress() {
     if (!appState.student) return;
-    const stats = computeOverallStats();
-    // Save the exact completion date only the first time progress reaches 100%
-    if (stats.overallPct === 100 && !appState.progress.completedAt) {
+    if (isCertificateUnlocked(appState.progress) && !appState.progress.completedAt) {
       appState.progress.completedAt = new Date().toLocaleDateString("en-US", {
         year: "numeric",
         month: "long",
         day: "numeric"
       });
     }
-    safeWriteJSON(storageKeyForStudent(appState.student.id), appState.progress);
+    safeStorageSet(progressKeyFor(appState.student.studentNumber), appState.progress);
+  }
+
+  function saveRuntime() {
+    if (!appState.student) return;
+    safeStorageSet(runtimeKeyFor(appState.student.studentNumber), appState.runtime);
   }
 
   function computeOverallStats() {
@@ -716,12 +1051,12 @@
         : null;
 
     return {
-      modulesDone,
-      totalModules,
-      activitiesDone,
-      totalActivities,
-      overallPct,
-      avgBest
+      modulesDone: modulesDone,
+      totalModules: totalModules,
+      activitiesDone: activitiesDone,
+      totalActivities: totalActivities,
+      overallPct: overallPct,
+      avgBest: avgBest
     };
   }
 
@@ -733,6 +1068,7 @@
     entry.latest = score;
     entry.best = entry.best === null ? score : Math.max(entry.best, score);
     saveProgress();
+    saveRuntime();
     renderGlobalProgressIndicators();
     if (appState.currentSection === "dashboard") renderDashboard();
     if (appState.currentSection === "progress") renderProgressPage();
@@ -755,18 +1091,25 @@
   }
 
   // ==========================================================================
-  // UI HELPERS (TOASTS, NAVIGATION, MODALS)
+  // ERROR HANDLING, TOASTS & ROUTING (WITH 404 VIEW)
   // ==========================================================================
+  function showFriendlyError(message) {
+    const banner = document.getElementById("runtime-error-banner");
+    const msgEl = document.getElementById("runtime-error-message");
+    if (banner && msgEl) {
+      msgEl.textContent = message || "An unexpected issue occurred. Your saved progress is safe.";
+      banner.classList.remove("hidden");
+    }
+  }
+
   function showToast(message) {
     const region = document.getElementById("toast-region");
     if (!region) return;
-    const toast = document.createElement("div");
-    toast.className = "toast";
-    toast.textContent = message;
+    const toast = dom("div", { className: "toast", text: message });
     region.appendChild(toast);
     setTimeout(() => {
       toast.remove();
-    }, 3000);
+    }, 3200);
   }
 
   function closeMobileNav() {
@@ -786,17 +1129,32 @@
   }
 
   function navigateTo(sectionName, opts) {
-    appState.currentSection = sectionName;
-    if (opts && opts.activityId) {
-      appState.activeActivity = opts.activityId;
+    const isValid = VALID_ROUTES.includes(sectionName);
+    const targetSection = isValid ? sectionName : "not-found";
+    appState.currentSection = targetSection;
+
+    if (opts && opts.activityId && ACTIVITIES.some((a) => a.id === opts.activityId)) {
+      appState.runtime.activeActivity = opts.activityId;
+      saveRuntime();
+    }
+
+    if (isValid && (!opts || !opts.skipHashUpdate)) {
+      const desiredHash = `#${sectionName}`;
+      if (window.location.hash !== desiredHash) {
+        try {
+          window.history.replaceState(null, "", desiredHash);
+        } catch (err) {
+          window.location.hash = desiredHash;
+        }
+      }
     }
 
     document.querySelectorAll(".page-section").forEach((sec) => {
-      sec.classList.toggle("hidden", sec.id !== `section-${sectionName}`);
+      sec.classList.toggle("hidden", sec.id !== `section-${targetSection}`);
     });
 
     document.querySelectorAll(".nav-btn").forEach((btn) => {
-      const isActive = btn.getAttribute("data-nav") === sectionName;
+      const isActive = isValid && btn.getAttribute("data-nav") === targetSection;
       btn.classList.toggle("active", isActive);
       if (isActive) {
         btn.setAttribute("aria-current", "page");
@@ -805,21 +1163,53 @@
       }
     });
 
+    if (targetSection === "not-found") {
+      const routeLabel = document.getElementById("invalid-route-label");
+      if (routeLabel) routeLabel.textContent = appState.invalidRouteHash || "#unknown";
+    }
+
     closeMobileNav();
     renderAllVisible();
 
     const main = document.getElementById("main-content");
     if (main) main.focus({ preventScroll: false });
-    window.scrollTo({ top: 0, behavior: "smooth" });
+    window.scrollTo({ top: 0 });
+  }
+
+  function handleHashRoute() {
+    if (!appState.student) return;
+    const rawHash = window.location.hash || "";
+    if (!rawHash || rawHash === "#") {
+      navigateTo("dashboard", { skipHashUpdate: true });
+      return;
+    }
+    const route = rawHash.slice(1).toLowerCase();
+    if (VALID_ROUTES.includes(route)) {
+      navigateTo(route, { skipHashUpdate: true });
+    } else {
+      appState.invalidRouteHash = rawHash;
+      navigateTo("not-found", { skipHashUpdate: true });
+    }
   }
 
   // ==========================================================================
-  // RENDERING: GLOBAL, DASHBOARD, LESSONS/PPT, PROGRESS
+  // RENDERING: GLOBAL, DASHBOARD, LESSONS/PPT, SIMULATOR, ACTIVITIES, PROGRESS
   // ==========================================================================
   function renderGlobalProgressIndicators() {
     const stats = computeOverallStats();
     const topPct = document.getElementById("top-progress-pct");
     if (topPct) topPct.textContent = `${stats.overallPct}%`;
+  }
+
+  function buildTakeawaysBox(takeaways) {
+    return dom("div", { className: "takeaways-box" }, [
+      dom("h4", { text: "Key Takeaways" }),
+      dom(
+        "ul",
+        null,
+        takeaways.map((t) => dom("li", { text: t }))
+      )
+    ]);
   }
 
   function renderDashboard() {
@@ -830,7 +1220,6 @@
     document.getElementById("dash-progress-summary").textContent =
       `${stats.modulesDone} of ${stats.totalModules} modules • ${stats.activitiesDone} of ${stats.totalActivities} activities`;
 
-    // Next incomplete module card
     const nextMod = MODULES.find((m) => !appState.progress.completedModules.includes(m.id));
     const nextTitleEl = document.getElementById("dash-next-module-title");
     const nextDescEl = document.getElementById("dash-next-module-desc");
@@ -841,118 +1230,123 @@
       continueBtn.textContent = stats.modulesDone === 0 ? "Start Learning" : "Continue Learning";
     } else {
       nextTitleEl.textContent = "All 4 Modules Complete!";
-      nextDescEl.textContent = "Review any presentation deck or finish all 6 interactive labs to unlock your certificate.";
+      nextDescEl.textContent = "Review any presentation deck or finish all 5 graded activities to unlock your certificate.";
       continueBtn.textContent = "Review Lessons";
     }
 
-    // Practice strip (prioritize unattempted activities, show 3 cards)
     const remainingActs = stats.totalActivities - stats.activitiesDone;
     document.getElementById("dash-remaining-badge").textContent = String(
       remainingActs > 0 ? remainingActs : stats.totalActivities
     );
+    const practiceStrip = document.getElementById("dash-practice-strip");
+    clearNode(practiceStrip);
     const orderedActs = ACTIVITIES.slice().sort((a, b) => {
       const aDone = appState.progress.scores[a.id].attempts > 0 ? 1 : 0;
       const bDone = appState.progress.scores[b.id].attempts > 0 ? 1 : 0;
       return aDone - bDone;
     });
-    document.getElementById("dash-practice-strip").innerHTML = orderedActs
-      .slice(0, 3)
-      .map((act) => {
-        const sc = appState.progress.scores[act.id];
-        const done = sc.attempts > 0;
-        return `
-          <button type="button" class="practice-mini-card" data-launch-activity="${act.id}">
-            <span class="card-micro-label muted">PRACTICE</span>
-            <strong>${escapeHtml(act.shortLabel)}</strong>
-            <div class="practice-mini-footer">
-              <span>${escapeHtml(act.topic)}</span>
-              <span class="pill ${done ? "pill-success" : "pill-accent"}">
-                ${done ? `Best ${sc.best}%` : "Start"}
-              </span>
-            </div>
-          </button>
-        `;
-      })
-      .join("");
 
-    // Render 4 modules + Key Takeaways
+    orderedActs.slice(0, 3).forEach((act) => {
+      const sc = appState.progress.scores[act.id];
+      const done = sc.attempts > 0;
+      practiceStrip.appendChild(
+        dom(
+          "button",
+          {
+            type: "button",
+            className: "practice-mini-card",
+            attrs: { "data-launch-activity": act.id }
+          },
+          [
+            dom("span", { className: "card-micro-label muted", text: "GRADED LAB" }),
+            dom("strong", { text: act.shortLabel }),
+            dom("div", { className: "practice-mini-footer" }, [
+              dom("span", { text: act.topic }),
+              dom("span", {
+                className: `pill ${done ? "pill-success" : "pill-accent"}`,
+                text: done ? `✓ Best ${sc.best}%` : "Start"
+              })
+            ])
+          ]
+        )
+      );
+    });
+
     const modGrid = document.getElementById("dashboard-modules-grid");
-    modGrid.innerHTML = MODULES.map((mod) => {
+    clearNode(modGrid);
+    MODULES.forEach((mod) => {
       const done = appState.progress.completedModules.includes(mod.id);
-      return `
-        <article class="card module-card">
-          <div class="module-card-top">
-            <div>
-              <p class="eyebrow">Module ${mod.number}</p>
-              <h3>${escapeHtml(mod.title)}</h3>
-            </div>
-            <span class="pill ${done ? "pill-success" : "pill-warning"}">
-              ${done ? "✓ Completed" : "In Progress"}
-            </span>
-          </div>
-          <p class="module-blurb">${escapeHtml(mod.summary)}</p>
-          <div class="takeaways-box">
-            <h4>Key Takeaways</h4>
-            <ul>
-              ${mod.keyTakeaways.map((t) => `<li>${escapeHtml(t)}</li>`).join("")}
-            </ul>
-          </div>
-          <div class="module-card-actions">
-            <button
-              type="button"
-              class="btn btn-sm ${done ? "btn-outline" : "btn-success"}"
-              data-toggle-module="${mod.id}"
-            >
-              ${done ? "Undo Complete" : "Mark as Complete"}
-            </button>
-            <button
-              type="button"
-              class="btn btn-sm btn-secondary"
-              data-goto="lessons"
-            >
-              Lesson &amp; PPT
-            </button>
-          </div>
-        </article>
-      `;
-    }).join("");
+      modGrid.appendChild(
+        dom("article", { className: "card module-card" }, [
+          dom("div", { className: "module-card-top" }, [
+            dom("div", null, [
+              dom("p", { className: "eyebrow", text: `Module ${mod.number}` }),
+              dom("h3", { text: mod.title })
+            ]),
+            dom("span", {
+              className: `pill ${done ? "pill-success" : "pill-warning"}`,
+              text: done ? "✓ Completed" : "In Progress"
+            })
+          ]),
+          dom("p", { className: "module-blurb", text: mod.summary }),
+          buildTakeawaysBox(mod.keyTakeaways),
+          dom("div", { className: "module-card-actions" }, [
+            dom("button", {
+              type: "button",
+              className: `btn btn-sm ${done ? "btn-outline" : "btn-success"}`,
+              text: done ? "Undo Complete" : "Mark as Complete",
+              attrs: { "data-toggle-module": mod.id }
+            }),
+            dom("button", {
+              type: "button",
+              className: "btn btn-sm btn-secondary",
+              text: "Lesson & PPT",
+              attrs: { "data-goto": "lessons" }
+            })
+          ])
+        ])
+      );
+    });
 
-    // Certification dashed preview card
     const certPreview = document.getElementById("dash-cert-preview");
-    const unlocked = stats.overallPct === 100;
-    certPreview.innerHTML = `
-      <div class="cert-preview-box">
-        <div class="cert-thumb ${unlocked ? "unlocked" : ""}">
-          <span class="cert-lock-icon" aria-hidden="true">${unlocked ? "★" : "🔒"}</span>
-          <span style="font-size:0.74rem; font-weight:700;">
-            ${unlocked ? "CERTIFICATE UNLOCKED" : "COURSE CERTIFICATE"}
-          </span>
-        </div>
-        <div class="cert-preview-body">
-          <h3>${unlocked ? "Your Certificate is Ready!" : "Earn Your Course Certificate"}</h3>
-          <p>
-            ${
-              unlocked
-                ? "You completed all 4 modules and 6 activities. Open the Progress tab to view or print your certificate."
-                : `You are at ${stats.overallPct}% completion. Finish all 4 modules and 6 activities to unlock your printable certificate.`
-            }
-          </p>
-          <div class="cert-pill-row">
-            <span class="pill ${stats.modulesDone === 4 ? "pill-success" : ""}">
-              ${stats.modulesDone === 4 ? "✓" : "🔒"} 4 Modules (${stats.modulesDone}/4)
-            </span>
-            <span class="pill ${stats.activitiesDone === 6 ? "pill-success" : ""}">
-              ${stats.activitiesDone === 6 ? "✓" : "🔒"} 6 Labs (${stats.activitiesDone}/6)
-            </span>
-            <button type="button" class="btn btn-sm ${unlocked ? "btn-emerald" : "btn-outline"}" data-goto="progress">
-              ${unlocked ? "View Certificate →" : "See Progress"}
-            </button>
-          </div>
-        </div>
-      </div>
-    `;
+    clearNode(certPreview);
+    const unlocked = isCertificateUnlocked(appState.progress);
+    certPreview.appendChild(
+      dom("div", { className: "cert-preview-box" }, [
+        dom("div", { className: `cert-thumb ${unlocked ? "unlocked" : ""}` }, [
+          dom("span", { className: "cert-lock-icon", text: unlocked ? "★" : "🔒", attrs: { "aria-hidden": "true" } }),
+          dom("span", {
+            className: "cert-thumb-label",
+            text: unlocked ? "CERTIFICATE UNLOCKED" : "COURSE CERTIFICATE"
+          })
+        ]),
+        dom("div", { className: "cert-preview-body" }, [
+          dom("h3", { text: unlocked ? "Your Certificate is Ready!" : "Earn Your Course Certificate" }),
+          dom("p", {
+            text: unlocked
+              ? "You completed all 4 modules and all 5 graded activities. Open the Progress tab to view or print your certificate."
+              : `You are at ${stats.overallPct}% completion. Finish all 4 modules and 5 graded activities to unlock your printable certificate.`
+          }),
+          dom("div", { className: "cert-pill-row" }, [
+            dom("span", {
+              className: `pill ${stats.modulesDone === 4 ? "pill-success" : ""}`,
+              text: `${stats.modulesDone === 4 ? "✓" : "🔒"} 4 Modules (${stats.modulesDone}/4)`
+            }),
+            dom("span", {
+              className: `pill ${stats.activitiesDone === 5 ? "pill-success" : ""}`,
+              text: `${stats.activitiesDone === 5 ? "✓" : "🔒"} 5 Graded Labs (${stats.activitiesDone}/5)`
+            }),
+            dom("button", {
+              type: "button",
+              className: `btn btn-sm ${unlocked ? "btn-emerald" : "btn-outline"}`,
+              text: unlocked ? "View Certificate →" : "See Progress",
+              attrs: { "data-goto": "progress" }
+            })
+          ])
+        ])
+      ])
+    );
 
-    // Right column: My Activity + Compact Activity Scores
     const xpTotal =
       stats.modulesDone * 100 +
       ACTIVITIES.reduce((sum, a) => {
@@ -966,460 +1360,1101 @@
     document.getElementById("kpi-avg-score").textContent = stats.avgBest !== null ? `${stats.avgBest}%` : "—";
 
     const scoresList = document.getElementById("dashboard-scores-list");
-    scoresList.innerHTML = ACTIVITIES.map((act, idx) => {
+    clearNode(scoresList);
+    ACTIVITIES.forEach((act, idx) => {
       const sc = appState.progress.scores[act.id];
       const hasAttempt = sc && sc.attempts > 0;
-      return `
-        <button type="button" class="score-row-btn" data-launch-activity="${act.id}">
-          <span class="score-row-left">
-            <span class="score-rank-dot ${hasAttempt ? "done" : ""}">${hasAttempt ? "✓" : idx + 1}</span>
-            <span class="score-row-name">${escapeHtml(act.shortLabel)}</span>
-          </span>
-          <span class="score-row-val">
-            ${hasAttempt ? `Best ${sc.best}%` : "Not started"}
-          </span>
-        </button>
-      `;
-    }).join("");
+      scoresList.appendChild(
+        dom(
+          "button",
+          {
+            type: "button",
+            className: "score-row-btn",
+            attrs: { "data-launch-activity": act.id }
+          },
+          [
+            dom("span", { className: "score-row-left" }, [
+              dom("span", {
+                className: `score-rank-dot ${hasAttempt ? "done" : ""}`,
+                text: hasAttempt ? "✓" : String(idx + 1)
+              }),
+              dom("span", { className: "score-row-name", text: act.shortLabel })
+            ]),
+            dom("span", {
+              className: "score-row-val",
+              text: hasAttempt ? `Best ${sc.best}%` : "Not started"
+            })
+          ]
+        )
+      );
+    });
   }
 
   function renderLessons() {
     const list = document.getElementById("lessons-list");
-    list.innerHTML = PRESENTATION_SLOTS.map((slot) => {
+    clearNode(list);
+
+    if (PRESENTATION_SLOTS.length === 0) {
+      list.appendChild(dom("div", { className: "empty-state", text: "No presentation slots configured." }));
+      return;
+    }
+
+    PRESENTATION_SLOTS.forEach((slot) => {
       const mod = MODULES.find((m) => m.id === slot.moduleId);
+      if (!mod) return;
       const done = appState.progress.completedModules.includes(slot.moduleId);
       const src = slot.embedUrl || slot.file;
+      const isFallback = Boolean(appState.pptFallbackActive[slot.moduleId]);
 
-      const pptContent = src
-        ? `<iframe src="${escapeHtml(src)}" title="${escapeHtml(slot.title)} Presentation" allowfullscreen></iframe>`
-        : `
-          <div class="ppt-placeholder">
-            <span class="ppt-badge">Presentation Coming Soon</span>
-            <h3>Module ${slot.moduleNumber}: ${escapeHtml(slot.title)}</h3>
-            <p>${escapeHtml(slot.presenter)}</p>
-            <p class="ppt-slot-hint">16:9 Slide Deck Placeholder • Set <code>file</code> or <code>embedUrl</code> in <code>app.js</code></p>
-          </div>
-        `;
+      const pptBox = dom("div", { className: `ppt-box ${src && !isFallback ? "has-embed" : ""}` });
 
-      return `
-        <article class="card lesson-card">
-          <div class="lesson-info">
-            <div class="module-card-top">
-              <div>
-                <p class="eyebrow">Module ${slot.moduleNumber}</p>
-                <h2>${escapeHtml(mod.title)}</h2>
-              </div>
-              <span class="pill ${done ? "pill-success" : "pill-warning"}">
-                ${done ? "✓ Completed" : "Pending"}
-              </span>
-            </div>
-            <p class="lesson-presenter">${escapeHtml(slot.presenter)}</p>
-            <p class="lesson-detail">${escapeHtml(mod.lessonDetail)}</p>
-            <div class="takeaways-box">
-              <h4>Key Takeaways</h4>
-              <ul>
-                ${mod.keyTakeaways.map((t) => `<li>${escapeHtml(t)}</li>`).join("")}
-              </ul>
-            </div>
-            <div class="module-card-actions" style="margin-top: 1rem;">
-              <button
-                type="button"
-                class="btn btn-sm ${done ? "btn-outline" : "btn-success"}"
-                data-toggle-module="${mod.id}"
-              >
-                ${done ? "Undo Complete" : "Mark Module Complete"}
-              </button>
-            </div>
-          </div>
+      if (!src) {
+        pptBox.appendChild(
+          dom("div", { className: "ppt-placeholder" }, [
+            dom("span", { className: "ppt-badge", text: "Presentation Coming Soon" }),
+            dom("h3", { text: `Module ${slot.moduleNumber}: ${slot.title}` }),
+            dom("p", { text: slot.presenter }),
+            dom("p", { className: "ppt-slot-hint" }, [
+              "16:9 Slide Deck Placeholder • Set ",
+              dom("code", { text: "file" }),
+              " or ",
+              dom("code", { text: "embedUrl" }),
+              " in ",
+              dom("code", { text: "app.js" })
+            ])
+          ])
+        );
+      } else if (isFallback) {
+        pptBox.appendChild(
+          dom("div", { className: "ppt-fallback" }, [
+            dom("span", { className: "ppt-badge", text: "Viewer Unavailable" }),
+            dom("h3", { text: `Module ${slot.moduleNumber} Slides` }),
+            dom("p", {
+              text: "This presentation file may be missing from /slides or blocked from embedding inside an iframe by the host."
+            }),
+            dom("a", {
+              className: "btn btn-emerald btn-sm",
+              href: src,
+              target: "_blank",
+              rel: "noopener noreferrer",
+              text: "Open slides in new tab ↗"
+            })
+          ])
+        );
+      } else {
+        const iframe = dom("iframe", {
+          src: src,
+          title: `${slot.title} Presentation`,
+          attrs: { allowfullscreen: "true" }
+        });
+        iframe.addEventListener("error", () => {
+          appState.pptFallbackActive[slot.moduleId] = true;
+          renderLessons();
+        });
+        pptBox.appendChild(iframe);
+      }
 
-          <div>
-            <div class="ppt-box ${src ? "has-embed" : ""}">
-              ${pptContent}
-            </div>
-            <div class="ppt-caption-row">
-              <span>16:9 Presentation Viewer</span>
-              ${
-                src
-                  ? `<a href="${escapeHtml(src)}" target="_blank" rel="noopener noreferrer">Open slides in new tab ↗</a>`
-                  : `<span>Slot ID: <code>${escapeHtml(slot.moduleId)}</code></span>`
+      const captionRow = dom("div", { className: "ppt-caption-row" }, [
+        dom("span", { text: "16:9 Presentation Viewer" }),
+        src
+          ? dom("div", { className: "activity-controls" }, [
+              !isFallback
+                ? dom("button", {
+                    type: "button",
+                    className: "btn btn-ghost btn-sm",
+                    text: "Iframe blocked?",
+                    on: {
+                      click: () => {
+                        appState.pptFallbackActive[slot.moduleId] = true;
+                        renderLessons();
+                      }
+                    }
+                  })
+                : null,
+              dom("a", {
+                href: src,
+                target: "_blank",
+                rel: "noopener noreferrer",
+                text: "Open in new tab ↗"
+              })
+            ])
+          : dom("span", null, ["Slot ID: ", dom("code", { text: slot.moduleId })])
+      ]);
+
+      list.appendChild(
+        dom("article", { className: "card lesson-card" }, [
+          dom("div", { className: "lesson-info" }, [
+            dom("div", { className: "module-card-top" }, [
+              dom("div", null, [
+                dom("p", { className: "eyebrow", text: `Module ${slot.moduleNumber}` }),
+                dom("h2", { text: mod.title })
+              ]),
+              dom("span", {
+                className: `pill ${done ? "pill-success" : "pill-warning"}`,
+                text: done ? "✓ Completed" : "Pending"
+              })
+            ]),
+            dom("p", { className: "lesson-presenter", text: slot.presenter }),
+            dom("p", { className: "lesson-detail", text: mod.lessonDetail }),
+            buildTakeawaysBox(mod.keyTakeaways),
+            dom("div", { className: "module-card-actions lesson-actions-spaced" }, [
+              dom("button", {
+                type: "button",
+                className: `btn btn-sm ${done ? "btn-outline" : "btn-success"}`,
+                text: done ? "Undo Complete" : "Mark Module Complete",
+                attrs: { "data-toggle-module": mod.id }
+              })
+            ])
+          ]),
+          dom("div", null, [pptBox, captionRow])
+        ])
+      );
+    });
+  }
+
+  // ==========================================================================
+  // CLIENT-SERVER SIMULATOR (UNGRADED SANDBOX)
+  // ==========================================================================
+  function clearSimulatorTimers() {
+    appState.simulator.timers.forEach((id) => {
+      clearTimeout(id);
+      clearInterval(id);
+    });
+    appState.simulator.timers = [];
+  }
+
+  function renderSimulatorSection() {
+    const container = document.getElementById("simulator-workspace");
+    if (!container) return;
+    clearNode(container);
+
+    const sim = appState.simulator;
+    const isClientMode = sim.mode === "client";
+    const selectedInst = sim.instances.find((i) => i.id === sim.selectedInstanceId) || sim.instances[0];
+
+    const addSimLog = (line) => {
+      sim.logs.unshift(line);
+      if (sim.logs.length > 16) sim.logs.pop();
+    };
+
+    const scheduleStep = (delayMs, fn) => {
+      const tid = setTimeout(() => {
+        fn();
+        if (appState.currentSection === "simulator") {
+          renderSimulatorSection();
+        }
+      }, delayMs);
+      sim.timers.push(tid);
+    };
+
+    const handleRegister = () => {
+      if (selectedInst.registered) {
+        sim.explainerTitle = `${selectedInst.label} is already registered`;
+        sim.explainerText = `The Service Registry already has ${selectedInst.label} (${selectedInst.address}) in its directory.`;
+        addSimLog(`Registry: ${selectedInst.label} is already registered (${selectedInst.address}).`);
+      } else {
+        selectedInst.registered = true;
+        selectedInst.registryHealth = selectedInst.status === "UP" ? "HEALTHY" : "UNHEALTHY";
+        sim.activeBoxes = ["registry"];
+        sim.activeServiceId = selectedInst.id;
+        sim.packetError = false;
+        sim.packetText = `${selectedInst.label} → Service Registry: Register (${selectedInst.address})`;
+        sim.explainerTitle = `Registered ${selectedInst.label}`;
+        sim.explainerText = `${selectedInst.label} announced its address (${selectedInst.address}) to the Service Registry so callers can discover it.`;
+        addSimLog(`${selectedInst.label} → Registry: REGISTER ${selectedInst.address}`);
+      }
+      renderSimulatorSection();
+    };
+
+    const handleDeregister = () => {
+      if (!selectedInst.registered) {
+        sim.explainerTitle = `${selectedInst.label} is not registered`;
+        sim.explainerText = `${selectedInst.label} is already absent from the Service Registry.`;
+        addSimLog(`Registry: ${selectedInst.label} is already deregistered.`);
+      } else {
+        selectedInst.registered = false;
+        sim.activeBoxes = ["registry"];
+        sim.activeServiceId = selectedInst.id;
+        sim.packetError = false;
+        sim.packetText = `${selectedInst.label} → Service Registry: Deregister cleanly`;
+        sim.explainerTitle = `Deregistered ${selectedInst.label}`;
+        sim.explainerText = `Before shutting down or scaling in, ${selectedInst.label} told the Service Registry to remove its address so traffic stops immediately.`;
+        addSimLog(`${selectedInst.label} → Registry: DEREGISTER (${selectedInst.address})`);
+      }
+      renderSimulatorSection();
+    };
+
+    const handleCrash = () => {
+      if (selectedInst.status === "CRASHED") {
+        sim.explainerTitle = `${selectedInst.label} is already crashed`;
+        sim.explainerText = "Try clicking Restart a service to bring it back online, or Send request to test failover.";
+        renderSimulatorSection();
+        return;
+      }
+      selectedInst.status = "CRASHED";
+      selectedInst.healthCountdown = 3;
+      sim.activeBoxes = [];
+      sim.activeServiceId = selectedInst.id;
+      sim.packetError = true;
+      sim.packetText = `✕ ${selectedInst.label} crashed unexpectedly! Heartbeats stopped.`;
+      sim.explainerTitle = `${selectedInst.label} crashed!`;
+      sim.explainerText = `${selectedInst.label} stopped sending heartbeats without deregistering. For the next 3 seconds, the Registry still lists it as Healthy (stale) until the health check expires and marks it Unhealthy.`;
+      addSimLog(`Crash: ${selectedInst.label} (${selectedInst.address}) stopped responding! Health check countdown: 3s.`);
+
+      // 3-second simulated health-check grace period before Registry marks Unhealthy
+      const intervalId = setInterval(() => {
+        if (selectedInst.status !== "CRASHED") {
+          clearInterval(intervalId);
+          return;
+        }
+        selectedInst.healthCountdown -= 1;
+        if (selectedInst.healthCountdown <= 0) {
+          clearInterval(intervalId);
+          if (selectedInst.registered) {
+            selectedInst.registryHealth = "UNHEALTHY";
+            addSimLog(`Registry Health Check: ${selectedInst.label} missed heartbeats → marked Unhealthy (removed from lookups).`);
+            sim.explainerTitle = `Registry marked ${selectedInst.label} Unhealthy`;
+            sim.explainerText = `After missed heartbeats, the Service Registry marked ${selectedInst.label} as Unhealthy and stopped returning it in future lookups.`;
+            sim.packetText = `Registry Health Check → ${selectedInst.label} marked Unhealthy`;
+          }
+        }
+        if (appState.currentSection === "simulator") renderSimulatorSection();
+      }, 1000);
+      sim.timers.push(intervalId);
+      renderSimulatorSection();
+    };
+
+    const handleRestart = () => {
+      selectedInst.status = "UP";
+      selectedInst.healthCountdown = 0;
+      selectedInst.registered = true;
+      selectedInst.registryHealth = "HEALTHY";
+      sim.activeBoxes = ["registry"];
+      sim.activeServiceId = selectedInst.id;
+      sim.packetError = false;
+      sim.packetText = `✓ ${selectedInst.label} restarted & passed health check (Healthy)`;
+      sim.explainerTitle = `${selectedInst.label} is back online`;
+      sim.explainerText = `${selectedInst.label} booted up, resumed heartbeats, and re-registered with the Service Registry as Healthy.`;
+      addSimLog(`${selectedInst.label} restarted → Registry: Healthy (${selectedInst.address})`);
+      renderSimulatorSection();
+    };
+
+    const handleSendRequest = () => {
+      if (sim.animating) return;
+      sim.animating = true;
+      sim.packetError = false;
+      const targetServiceName = selectedInst.serviceName;
+      const endpoint = selectedInst.endpoint;
+
+      // Candidates currently returned by the Service Registry (registered & not yet marked UNHEALTHY)
+      const registryCandidates = sim.instances.filter(
+        (i) => i.serviceName === targetServiceName && i.registered && i.registryHealth === "HEALTHY"
+      );
+
+      let chosen = null;
+      if (registryCandidates.length > 0) {
+        const pickIdx = sim.rrOrderIndex % registryCandidates.length;
+        sim.rrOrderIndex += 1;
+        chosen = registryCandidates[pickIdx];
+      }
+
+      if (isClientMode) {
+        // Step 1: Client -> Registry
+        sim.activeBoxes = ["client", "registry"];
+        sim.activeServiceId = null;
+        sim.packetText = `Client → Service Registry: "Where is ${targetServiceName}?"`;
+        sim.explainerTitle = "Step 1 (Client-Side): Client asks Service Registry";
+        sim.explainerText = `In Client-Side Discovery, the Client skips the Load Balancer and directly asks the Service Registry for live addresses of ${targetServiceName}.`;
+        addSimLog(`Client → Registry: where is ${targetServiceName}?`);
+        renderSimulatorSection();
+
+        scheduleStep(700, () => {
+          if (!chosen) {
+            sim.animating = false;
+            sim.activeBoxes = ["registry", "client"];
+            sim.packetError = true;
+            sim.packetText = `Registry → Client: 0 healthy ${targetServiceName} instances found!`;
+            sim.explainerTitle = "No healthy instances available";
+            sim.explainerText = `The Service Registry found no healthy, registered ${targetServiceName} instances. Register or restart one to succeed.`;
+            addSimLog(`Registry → Client: no healthy ${targetServiceName} available (503).`);
+            return;
+          }
+
+          sim.activeBoxes = ["registry", "client"];
+          sim.packetText = `Registry → Client: ${chosen.address} (${chosen.label})`;
+          sim.explainerTitle = "Step 2: Registry returns instance address";
+          sim.explainerText = `The Service Registry replies with ${chosen.label}'s IP and port (${chosen.address}).`;
+          addSimLog(`Registry → Client: ${chosen.address}`);
+        });
+
+        if (chosen) {
+          scheduleStep(1400, () => {
+            sim.activeBoxes = ["client"];
+            sim.activeServiceId = chosen.id;
+            sim.packetText = `Client → ${chosen.label} (${chosen.address}): ${endpoint}`;
+            addSimLog(`Client → ${chosen.label}: ${endpoint}`);
+
+            if (chosen.status === "UP") {
+              sim.explainerTitle = `Step 3: ${chosen.label} responds 200 OK`;
+              sim.explainerText = `The Client connected directly to ${chosen.label} at ${chosen.address} and received a successful 200 OK response!`;
+              scheduleStep(650, () => {
+                sim.animating = false;
+                sim.packetText = `✓ ${chosen.label} → Client: 200 OK`;
+                addSimLog(`${chosen.label} → Client: 200 OK`);
+              });
+            } else {
+              // Stale entry hit before health check evicted it -> failover!
+              const backup = registryCandidates.find((i) => i.id !== chosen.id && i.status === "UP");
+              sim.packetError = true;
+              sim.explainerTitle = `${chosen.label} crashed! Retrying...`;
+              sim.explainerText = `${chosen.label} had crashed before the health check marked it Unhealthy, so there was no response. The Client retries with another instance!`;
+              addSimLog(`${chosen.label} crashed, no response, retrying with another instance...`);
+
+              scheduleStep(800, () => {
+                sim.animating = false;
+                if (backup) {
+                  sim.activeServiceId = backup.id;
+                  sim.packetError = false;
+                  sim.packetText = `✓ Failover: Client → ${backup.label} (${backup.address}): 200 OK`;
+                  sim.explainerTitle = `Failover succeeded on ${backup.label}`;
+                  sim.explainerText = `The retry routed to healthy ${backup.label} (${backup.address}) and succeeded with 200 OK.`;
+                  addSimLog(`Client → ${backup.label} (${backup.address}): ${endpoint} → 200 OK`);
+                } else {
+                  sim.packetError = true;
+                  sim.packetText = `✕ Failed: No healthy ${targetServiceName} instances left (503)`;
+                  sim.explainerTitle = "Request failed (503 Service Unavailable)";
+                  sim.explainerText = `Every ${targetServiceName} instance is crashed or deregistered. Click Restart a service or Register service.`;
+                  addSimLog(`Client: retry failed — no healthy ${targetServiceName} available (503).`);
+                }
+              });
+            }
+          });
+        }
+      } else {
+        // Server-Side Discovery: Client -> API Gateway / LB -> Service Registry -> LB -> Service
+        sim.activeBoxes = ["client", "gateway"];
+        sim.activeServiceId = null;
+        sim.packetText = `Client → API Gateway / LB: ${endpoint}`;
+        sim.explainerTitle = "Step 1 (Server-Side): Client calls Load Balancer";
+        sim.explainerText = `In Server-Side Discovery, the Client simply sends "${endpoint}" to the API Gateway / Load Balancer without knowing where services live.`;
+        addSimLog(`Client → API Gateway / LB: ${endpoint}`);
+        renderSimulatorSection();
+
+        scheduleStep(650, () => {
+          sim.activeBoxes = ["gateway", "registry"];
+          sim.packetText = `API Gateway / LB → Registry: "Where is ${targetServiceName}?"`;
+          sim.explainerTitle = "Step 2: Load Balancer queries Service Registry";
+          sim.explainerText = `The API Gateway / Load Balancer asks the Service Registry for a healthy ${targetServiceName} address.`;
+          addSimLog(`API Gateway / LB → Registry: where is ${targetServiceName}?`);
+        });
+
+        scheduleStep(1300, () => {
+          if (!chosen) {
+            sim.animating = false;
+            sim.activeBoxes = ["registry", "gateway", "client"];
+            sim.packetError = true;
+            sim.packetText = `Registry → LB → Client: 503 No healthy ${targetServiceName}`;
+            sim.explainerTitle = "No healthy instances available";
+            sim.explainerText = `The Service Registry has no healthy ${targetServiceName} instances, so the Load Balancer returns 503 Service Unavailable.`;
+            addSimLog(`Registry → LB: 0 healthy instances → Client receives 503.`);
+            return;
+          }
+          sim.activeBoxes = ["registry", "gateway"];
+          sim.packetText = `Registry → API Gateway / LB: ${chosen.address}`;
+          sim.explainerTitle = "Step 3: Registry replies to Load Balancer";
+          sim.explainerText = `The Registry gives ${chosen.address} to the Load Balancer.`;
+          addSimLog(`Registry → API Gateway / LB: ${chosen.address}`);
+        });
+
+        if (chosen) {
+          scheduleStep(1950, () => {
+            sim.activeBoxes = ["gateway"];
+            sim.activeServiceId = chosen.id;
+            sim.packetText = `API Gateway / LB → ${chosen.label} (${chosen.address}): ${endpoint}`;
+            addSimLog(`API Gateway / LB → ${chosen.label}: ${endpoint}`);
+
+            if (chosen.status === "UP") {
+              sim.explainerTitle = `Step 4: ${chosen.label} responds 200 OK`;
+              sim.explainerText = `The Load Balancer forwarded the call to ${chosen.label} and returned 200 OK back to the Client.`;
+              scheduleStep(650, () => {
+                sim.animating = false;
+                sim.activeBoxes = ["gateway", "client"];
+                sim.packetText = `✓ ${chosen.label} → LB → Client: 200 OK`;
+                addSimLog(`${chosen.label} → LB → Client: 200 OK`);
+              });
+            } else {
+              const backup = registryCandidates.find((i) => i.id !== chosen.id && i.status === "UP");
+              sim.packetError = true;
+              sim.explainerTitle = `${chosen.label} crashed! Load Balancer retrying...`;
+              sim.explainerText = `${chosen.label} did not respond, so the Load Balancer retries with another healthy instance automatically.`;
+              addSimLog(`${chosen.label} crashed, no response, LB retrying with another instance...`);
+
+              scheduleStep(800, () => {
+                sim.animating = false;
+                if (backup) {
+                  sim.activeServiceId = backup.id;
+                  sim.activeBoxes = ["gateway", "client"];
+                  sim.packetError = false;
+                  sim.packetText = `✓ LB Failover → ${backup.label} → Client: 200 OK`;
+                  sim.explainerTitle = `Load Balancer failover succeeded on ${backup.label}`;
+                  sim.explainerText = `The Load Balancer transparently retried on ${backup.label} (${backup.address}) and returned 200 OK to the Client.`;
+                  addSimLog(`LB → ${backup.label} (${backup.address}): ${endpoint} → 200 OK`);
+                } else {
+                  sim.packetError = true;
+                  sim.packetText = `✕ LB → Client: 503 No healthy ${targetServiceName}`;
+                  sim.explainerTitle = "503 Service Unavailable";
+                  sim.explainerText = `All ${targetServiceName} instances are down or unregistered.`;
+                  addSimLog(`LB → Client: 503 Service Unavailable.`);
+                }
+              });
+            }
+          });
+        }
+      }
+    };
+
+    const handleReset = () => {
+      clearSimulatorTimers();
+      appState.simulator = createInitialSimulatorState();
+      renderSimulatorSection();
+    };
+
+    // Controls Toolbar (Mode Toggle + Target Instance Select)
+    const targetSelect = dom(
+      "select",
+      {
+        id: "sim-target-select",
+        className: "sim-select",
+        on: {
+          change: (e) => {
+            sim.selectedInstanceId = e.target.value;
+            renderSimulatorSection();
+          }
+        }
+      },
+      sim.instances.map((inst) =>
+        dom("option", {
+          value: inst.id,
+          selected: inst.id === sim.selectedInstanceId,
+          text: `${inst.label} (${inst.address})`
+        })
+      )
+    );
+
+    container.appendChild(
+      dom("div", { className: "sim-toolbar" }, [
+        dom("div", { className: "mode-toggle", role: "group", attrs: { "aria-label": "Discovery mode" } }, [
+          dom("button", {
+            type: "button",
+            className: `mode-btn ${isClientMode ? "active" : ""}`,
+            text: "Client-side discovery",
+            on: {
+              click: () => {
+                if (sim.mode !== "client" && !sim.animating) {
+                  sim.mode = "client";
+                  sim.activeBoxes = ["client", "registry"];
+                  sim.packetError = false;
+                  sim.packetText = "Client-side mode: Client queries the Service Registry directly.";
+                  sim.explainerTitle = "Switched to Client-side discovery";
+                  sim.explainerText =
+                    "In Client-side discovery, the Client queries the Service Registry itself and connects straight to the chosen service instance.";
+                  addSimLog("Mode switched → Client-side discovery.");
+                  renderSimulatorSection();
+                }
               }
-            </div>
-          </div>
-        </article>
-      `;
-    }).join("");
+            }
+          }),
+          dom("button", {
+            type: "button",
+            className: `mode-btn ${!isClientMode ? "active" : ""}`,
+            text: "Server-side discovery",
+            on: {
+              click: () => {
+                if (sim.mode !== "server" && !sim.animating) {
+                  sim.mode = "server";
+                  sim.activeBoxes = ["gateway", "registry"];
+                  sim.packetError = false;
+                  sim.packetText = "Server-side mode: API Gateway / Load Balancer queries the Registry.";
+                  sim.explainerTitle = "Switched to Server-side discovery";
+                  sim.explainerText =
+                    "In Server-side discovery, the Client calls the API Gateway / Load Balancer, which queries the Service Registry and forwards traffic.";
+                  addSimLog("Mode switched → Server-side discovery.");
+                  renderSimulatorSection();
+                }
+              }
+            }
+          })
+        ]),
+        dom("div", { className: "sim-target-wrap" }, [
+          dom("label", { className: "sim-target-label", htmlFor: "sim-target-select", text: "Target Service:" }),
+          targetSelect
+        ])
+      ])
+    );
+
+    // 6 Required Action Buttons
+    container.appendChild(
+      dom("div", { className: "sim-action-bar" }, [
+        dom("button", { type: "button", className: "btn btn-secondary btn-sm", text: "Register service", on: { click: handleRegister } }),
+        dom("button", { type: "button", className: "btn btn-outline btn-sm", text: "Deregister service", on: { click: handleDeregister } }),
+        dom("button", {
+          type: "button",
+          className: "btn btn-emerald btn-sm",
+          disabled: sim.animating,
+          text: sim.animating ? "Sending..." : "Send request",
+          on: { click: handleSendRequest }
+        }),
+        dom("button", { type: "button", className: "btn btn-danger btn-sm", text: "Crash a service", on: { click: handleCrash } }),
+        dom("button", { type: "button", className: "btn btn-success btn-sm", text: "Restart a service", on: { click: handleRestart } }),
+        dom("button", { type: "button", className: "btn btn-ghost btn-sm", text: "Reset", on: { click: handleReset } })
+      ])
+    );
+
+    // Diagram + "What's happening?" side-by-side
+    const registeredCount = sim.instances.filter((i) => i.registered).length;
+    const healthyCount = sim.instances.filter((i) => i.registered && i.registryHealth === "HEALTHY").length;
+
+    const serviceCards = sim.instances.map((inst) => {
+      const isCrashed = inst.status === "CRASHED";
+      const isDereg = !inst.registered;
+      const isSelected = inst.id === sim.selectedInstanceId;
+      const isActive = inst.id === sim.activeServiceId;
+
+      let healthLabel = "✓ Healthy";
+      let healthPill = "pill-success";
+      if (!inst.registered) {
+        healthLabel = "Not Registered";
+        healthPill = "";
+      } else if (inst.registryHealth === "UNHEALTHY") {
+        healthLabel = "✕ Unhealthy";
+        healthPill = "pill-danger";
+      } else if (isCrashed) {
+        healthLabel = `⚠ Crashed (Unhealthy in ${inst.healthCountdown}s)`;
+        healthPill = "pill-warning";
+      }
+
+      return dom(
+        "div",
+        {
+          className: `sim-service-card ${isActive ? "is-active" : ""} ${isCrashed ? "is-crashed" : ""} ${isDereg ? "is-deregistered" : ""}`
+        },
+        [
+          dom("div", { className: "sim-box-title", text: `${inst.label}${isSelected ? " ★" : ""}` }),
+          dom("span", { className: "sim-service-addr", text: `${inst.address} • ${inst.endpoint}` }),
+          dom("span", { className: `pill ${healthPill}`, text: healthLabel })
+        ]
+      );
+    });
+
+    container.appendChild(
+      dom("div", { className: "sim-stage" }, [
+        dom("div", { className: "sim-diagram" }, [
+          dom("div", { className: "sim-diagram-head" }, [
+            dom("h3", { text: `Architecture Diagram (${isClientMode ? "Client-side" : "Server-side"})` }),
+            dom("span", { className: "pill", text: `${healthyCount}/${registeredCount} Healthy in Registry` })
+          ]),
+          dom("div", { className: "sim-top-nodes" }, [
+            dom("div", { className: `sim-box ${sim.activeBoxes.includes("client") ? "is-active" : ""}` }, [
+              dom("span", { className: "sim-box-title", text: "Client" }),
+              dom("span", {
+                className: "sim-box-sub",
+                text: isClientMode ? "Queries Registry directly" : "Sends calls to Gateway/LB"
+              })
+            ]),
+            dom(
+              "div",
+              {
+                className: `sim-box ${sim.activeBoxes.includes("gateway") ? "is-active" : ""} ${isClientMode ? "is-bypassed" : ""}`
+              },
+              [
+                dom("span", { className: "sim-box-title", text: "API Gateway / Load Balancer" }),
+                dom("span", {
+                  className: "sim-box-sub",
+                  text: isClientMode ? "Bypassed in Client-side mode" : "Queries Registry & routes"
+                })
+              ]
+            ),
+            dom("div", { className: `sim-box ${sim.activeBoxes.includes("registry") ? "is-active" : ""}` }, [
+              dom("span", { className: "sim-box-title", text: "Service Registry" }),
+              dom("span", { className: "sim-box-sub", text: `${registeredCount} registered • Health checks` })
+            ])
+          ]),
+          dom("div", {
+            className: `sim-packet-banner ${sim.animating ? "is-animating" : ""} ${sim.packetError ? "is-error" : ""}`,
+            text: sim.packetText
+          }),
+          dom("div", { className: "sim-services-row" }, serviceCards)
+        ]),
+        dom("aside", { className: "sim-explainer", attrs: { "aria-label": "What's happening explanation" } }, [
+          dom("p", { className: "eyebrow", text: "What's happening?" }),
+          dom("h3", { text: sim.explainerTitle }),
+          dom("p", { className: "sim-explainer-text", text: sim.explainerText }),
+          dom("div", { className: "sim-legend" }, [
+            dom("span", { text: "★ = Target selected in dropdown above" }),
+            dom("span", { text: "Health check: Crashing a service stops heartbeats; after 3s the Registry marks it Unhealthy and stops returning it." })
+          ])
+        ])
+      ])
+    );
+
+    // Live Event Log
+    container.appendChild(
+      dom(
+        "div",
+        { className: "sim-log", attrs: { "aria-label": "Live simulator event log" } },
+        sim.logs.map((line) => dom("div", { className: "sim-log-line", text: line }))
+      )
+    );
+
+    // Client-side vs Server-side Summary
+    container.appendChild(
+      dom("div", { className: "compare-grid" }, [
+        dom("div", { className: "compare-box" }, [
+          dom("h4", { text: "Client-side discovery" }),
+          dom("p", {
+            className: "compare-text",
+            text: "Client asks the Service Registry directly and sends traffic straight to the service instance (fewer hops, smarter client)."
+          })
+        ]),
+        dom("div", { className: "compare-box" }, [
+          dom("h4", { text: "Server-side discovery" }),
+          dom("p", {
+            className: "compare-text",
+            text: "Client calls the API Gateway / Load Balancer, which checks the Service Registry and routes traffic (simpler, language-agnostic client)."
+          })
+        ])
+      ])
+    );
+  }
+
+  // ==========================================================================
+  // CRAYON CERTIFICATE SVG & PROGRESS PAGE
+  // ==========================================================================
+  function buildCrayonCertificateSvg() {
+    const svg = svgEl("svg", {
+      class: "crayon-cert-art",
+      viewBox: "0 0 1000 710",
+      preserveAspectRatio: "none",
+      "aria-hidden": "true"
+    });
+
+    svg.appendChild(
+      svgEl("defs", null, [
+        svgEl("filter", { id: "crayon-rough", x: "-5%", y: "-5%", width: "110%", height: "110%" }, [
+          svgEl("feTurbulence", { type: "fractalNoise", baseFrequency: "0.06", numOctaves: "3", result: "noise" }),
+          svgEl("feDisplacementMap", { in: "SourceGraphic", in2: "noise", scale: "2.8", xChannelSelector: "R", yChannelSelector: "G" })
+        ])
+      ])
+    );
+
+    svg.appendChild(svgEl("rect", { x: "0", y: "0", width: "1000", height: "710", fill: "#fdf9ec" }));
+    svg.appendChild(
+      svgEl("g", { filter: "url(#crayon-rough)" }, [
+        svgEl("rect", { x: "18", y: "18", width: "964", height: "674", fill: "none", stroke: "#df4f45", "stroke-width": "7", rx: "4" }),
+        svgEl("rect", { x: "33", y: "33", width: "934", height: "644", fill: "none", stroke: "#4a82d1", "stroke-width": "6", rx: "3" })
+      ])
+    );
+    svg.appendChild(
+      svgEl("rect", {
+        x: "48",
+        y: "48",
+        width: "904",
+        height: "614",
+        fill: "none",
+        stroke: "#ecc146",
+        "stroke-width": "4.5",
+        "stroke-dasharray": "1 13",
+        "stroke-linecap": "round"
+      })
+    );
+
+    svg.appendChild(
+      svgEl("polygon", {
+        points: "500,19 505,30 517,31 508,39 510,51 500,45 490,51 492,39 483,31 495,30",
+        fill: "#df4f45",
+        stroke: "#b8372e",
+        "stroke-width": "2",
+        filter: "url(#crayon-rough)"
+      })
+    );
+
+    svg.appendChild(
+      svgEl("g", { filter: "url(#crayon-rough)" }, [
+        svgEl("line", { x1: "112", y1: "44", x2: "112", y2: "66", stroke: "#f29f2c", "stroke-width": "4.5", "stroke-linecap": "round" }),
+        svgEl("line", { x1: "112", y1: "168", x2: "112", y2: "190", stroke: "#f29f2c", "stroke-width": "4.5", "stroke-linecap": "round" }),
+        svgEl("line", { x1: "40", y1: "118", x2: "62", y2: "118", stroke: "#f29f2c", "stroke-width": "4.5", "stroke-linecap": "round" }),
+        svgEl("line", { x1: "162", y1: "118", x2: "184", y2: "118", stroke: "#f29f2c", "stroke-width": "4.5", "stroke-linecap": "round" }),
+        svgEl("line", { x1: "60", y1: "68", x2: "76", y2: "84", stroke: "#f29f2c", "stroke-width": "4.5", "stroke-linecap": "round" }),
+        svgEl("line", { x1: "148", y1: "152", x2: "164", y2: "168", stroke: "#f29f2c", "stroke-width": "4.5", "stroke-linecap": "round" }),
+        svgEl("line", { x1: "164", y1: "68", x2: "148", y2: "84", stroke: "#f29f2c", "stroke-width": "4.5", "stroke-linecap": "round" }),
+        svgEl("line", { x1: "76", y1: "152", x2: "60", y2: "168", stroke: "#f29f2c", "stroke-width": "4.5", "stroke-linecap": "round" }),
+        svgEl("circle", { cx: "112", cy: "118", r: "40", fill: "#fdd85d", stroke: "#f29f2c", "stroke-width": "4" }),
+        svgEl("circle", { cx: "99", cy: "111", r: "3", fill: "#4d3b1e" }),
+        svgEl("circle", { cx: "125", cy: "111", r: "3", fill: "#4d3b1e" }),
+        svgEl("path", { d: "M97 126 Q112 141 127 126", fill: "none", stroke: "#df4f45", "stroke-width": "3.8", "stroke-linecap": "round" })
+      ])
+    );
+
+    svg.appendChild(
+      svgEl("g", { filter: "url(#crayon-rough)" }, [
+        svgEl("path", { d: "M800 156 A72 72 0 0 1 944 156", fill: "none", stroke: "#df4f45", "stroke-width": "9.5", "stroke-linecap": "round" }),
+        svgEl("path", { d: "M810 156 A62 62 0 0 1 934 156", fill: "none", stroke: "#f29b38", "stroke-width": "9.5", "stroke-linecap": "round" }),
+        svgEl("path", { d: "M820 156 A52 52 0 0 1 924 156", fill: "none", stroke: "#f4d142", "stroke-width": "9.5", "stroke-linecap": "round" }),
+        svgEl("path", { d: "M830 156 A42 42 0 0 1 914 156", fill: "none", stroke: "#52b755", "stroke-width": "9.5", "stroke-linecap": "round" }),
+        svgEl("path", { d: "M840 156 A32 32 0 0 1 904 156", fill: "none", stroke: "#4a82d1", "stroke-width": "9.5", "stroke-linecap": "round" }),
+        svgEl("path", { d: "M784 166 C784 154 795 148 804 152 C808 142 823 142 828 152 C837 150 845 157 844 166 Z", fill: "#ffffff", stroke: "#7ca8dc", "stroke-width": "2.8" }),
+        svgEl("path", { d: "M916 166 C916 156 924 150 932 153 C937 143 952 144 956 154 C966 153 972 159 971 166 Z", fill: "#ffffff", stroke: "#7ca8dc", "stroke-width": "2.8" })
+      ])
+    );
+
+    const stars = [
+      ["290,58 296,73 312,74 300,84 304,100 290,91 276,100 280,84 268,74 284,73", "#fdd85d", "#e2a829"],
+      ["722,60 728,74 742,75 731,84 734,98 722,90 710,98 713,84 702,75 716,74", "#f48fb1", "#d85b86"],
+      ["150,276 156,291 172,292 160,302 164,318 150,309 136,318 140,302 128,292 144,291", "#7fc8f0", "#4a82d1"],
+      ["852,302 858,317 874,318 862,328 866,344 852,335 838,344 842,328 830,318 846,317", "#9be26f", "#52b755"],
+      ["154,446 159,459 172,460 162,468 165,481 154,473 143,481 146,468 136,460 149,459", "#f5a242", "#cc7219"],
+      ["830,438 835,450 848,451 838,459 841,472 830,464 819,472 822,459 812,451 825,450", "#be9be8", "#7f4cc9"]
+    ];
+    svg.appendChild(
+      svgEl(
+        "g",
+        { filter: "url(#crayon-rough)" },
+        stars.map(([pts, fill, stroke]) => svgEl("polygon", { points: pts, fill: fill, stroke: stroke, "stroke-width": "2.5" }))
+      )
+    );
+
+    svg.appendChild(
+      svgEl("g", { filter: "url(#crayon-rough)" }, [
+        svgEl("circle", { cx: "882", cy: "536", r: "50", fill: "#fdd864", stroke: "#ebb234", "stroke-width": "4" }),
+        svgEl("circle", { cx: "882", cy: "536", r: "42", fill: "none", stroke: "#e6a828", "stroke-width": "1.5" }),
+        svgEl(
+          "text",
+          {
+            x: "882",
+            y: "534",
+            "text-anchor": "middle",
+            transform: "rotate(-8 882 534)",
+            fill: "#7c4d10",
+            "font-family": "Comic Sans MS, Chalkboard SE, cursive, sans-serif",
+            "font-size": "28",
+            "font-weight": "800"
+          },
+          ["A+"]
+        ),
+        svgEl(
+          "text",
+          {
+            x: "882",
+            y: "557",
+            "text-anchor": "middle",
+            transform: "rotate(-6 882 557)",
+            fill: "#7c4d10",
+            "font-family": "Comic Sans MS, Chalkboard SE, cursive, sans-serif",
+            "font-size": "13",
+            "font-weight": "700"
+          },
+          ["Great job!"]
+        )
+      ])
+    );
+
+    svg.appendChild(
+      svgEl("polyline", {
+        filter: "url(#crayon-rough)",
+        fill: "none",
+        stroke: "#52b755",
+        "stroke-width": "3.8",
+        "stroke-linejoin": "round",
+        points:
+          "56,658 64,630 72,658 80,626 88,658 96,632 104,658 112,625 120,658 128,632 136,658 144,626 152,658 160,632 168,658 176,626 184,658 192,630 200,658 208,625 216,658 224,630 232,658 240,625 248,658 256,632 264,658 272,626 280,658 288,632 296,658 304,625 312,658 320,630 328,658 336,626 344,658 352,632 360,658 368,626 376,658 384,630 392,658 400,626 408,658 416,632 424,658 432,625 440,658 448,632 456,658 464,626 472,658 480,630 488,658 496,625 504,658 512,632 520,658 528,626 536,658 544,630 552,658 560,626 568,658 576,632 584,658 592,625 600,658 608,632 616,658 624,626 632,658 640,630 648,658 656,626 664,658 672,632 680,658 688,625 696,658 704,630 712,658 720,626 728,658 736,632 744,658 752,625 760,658 768,630 776,658 784,626 792,658 800,632 808,658 816,625 824,658 832,632 840,658 848,626 856,658 864,630 872,658 880,626 888,658 896,632 904,658 912,625 920,658 928,630 936,658 944,628 948,658"
+      })
+    );
+
+    svg.appendChild(
+      svgEl("g", { filter: "url(#crayon-rough)" }, [
+        svgEl("line", { x1: "106", y1: "600", x2: "106", y2: "656", stroke: "#52b755", "stroke-width": "4" }),
+        svgEl("ellipse", { cx: "95", cy: "634", rx: "10", ry: "5", transform: "rotate(-25 95 634)", fill: "#7ed968", stroke: "#52b755", "stroke-width": "2" }),
+        svgEl("circle", { cx: "106", cy: "566", r: "10", fill: "#f497b8", stroke: "#6c4d5b", "stroke-width": "2" }),
+        svgEl("circle", { cx: "120", cy: "576", r: "10", fill: "#f497b8", stroke: "#6c4d5b", "stroke-width": "2" }),
+        svgEl("circle", { cx: "115", cy: "591", r: "10", fill: "#f497b8", stroke: "#6c4d5b", "stroke-width": "2" }),
+        svgEl("circle", { cx: "97", cy: "591", r: "10", fill: "#f497b8", stroke: "#6c4d5b", "stroke-width": "2" }),
+        svgEl("circle", { cx: "92", cy: "576", r: "10", fill: "#f497b8", stroke: "#6c4d5b", "stroke-width": "2" }),
+        svgEl("circle", { cx: "106", cy: "580", r: "8", fill: "#fdd85d", stroke: "#d49d2a", "stroke-width": "2" })
+      ])
+    );
+
+    svg.appendChild(
+      svgEl("g", { filter: "url(#crayon-rough)" }, [
+        svgEl("path", { d: "M188 634 Q205 604 228 628 Q248 648 268 608", fill: "none", stroke: "#9b63d6", "stroke-width": "3.5", "stroke-linecap": "round" }),
+        svgEl("line", { x1: "232", y1: "556", x2: "232", y2: "656", stroke: "#52b755", "stroke-width": "4.5" }),
+        svgEl("ellipse", { cx: "220", cy: "616", rx: "11", ry: "5.5", transform: "rotate(-25 220 616)", fill: "#7ed968", stroke: "#52b755", "stroke-width": "2" }),
+        svgEl("circle", { cx: "232", cy: "518", r: "11", fill: "#f6aa47", stroke: "#7d5324", "stroke-width": "2" }),
+        svgEl("circle", { cx: "247", cy: "528", r: "11", fill: "#f6aa47", stroke: "#7d5324", "stroke-width": "2" }),
+        svgEl("circle", { cx: "242", cy: "544", r: "11", fill: "#f6aa47", stroke: "#7d5324", "stroke-width": "2" }),
+        svgEl("circle", { cx: "222", cy: "544", r: "11", fill: "#f6aa47", stroke: "#7d5324", "stroke-width": "2" }),
+        svgEl("circle", { cx: "217", cy: "528", r: "11", fill: "#f6aa47", stroke: "#7d5324", "stroke-width": "2" }),
+        svgEl("circle", { cx: "232", cy: "532", r: "9", fill: "#fdd85d", stroke: "#d49d2a", "stroke-width": "2" })
+      ])
+    );
+
+    svg.appendChild(
+      svgEl("g", { filter: "url(#crayon-rough)" }, [
+        svgEl("path", { d: "M726 628 Q748 596 768 624 Q786 648 806 608", fill: "none", stroke: "#f28ab2", "stroke-width": "3.5", "stroke-linecap": "round" }),
+        svgEl("line", { x1: "792", y1: "588", x2: "792", y2: "656", stroke: "#52b755", "stroke-width": "4" }),
+        svgEl("ellipse", { cx: "803", cy: "624", rx: "10", ry: "5", transform: "rotate(25 803 624)", fill: "#7ed968", stroke: "#52b755", "stroke-width": "2" }),
+        svgEl("circle", { cx: "792", cy: "552", r: "10", fill: "#b48de6", stroke: "#5b467a", "stroke-width": "2" }),
+        svgEl("circle", { cx: "806", cy: "562", r: "10", fill: "#b48de6", stroke: "#5b467a", "stroke-width": "2" }),
+        svgEl("circle", { cx: "801", cy: "577", r: "10", fill: "#b48de6", stroke: "#5b467a", "stroke-width": "2" }),
+        svgEl("circle", { cx: "783", cy: "577", r: "10", fill: "#b48de6", stroke: "#5b467a", "stroke-width": "2" }),
+        svgEl("circle", { cx: "778", cy: "562", r: "10", fill: "#b48de6", stroke: "#5b467a", "stroke-width": "2" }),
+        svgEl("circle", { cx: "792", cy: "566", r: "8", fill: "#fdd85d", stroke: "#d49d2a", "stroke-width": "2" })
+      ])
+    );
+
+    svg.appendChild(
+      svgEl("g", { filter: "url(#crayon-rough)" }, [
+        svgEl("line", { x1: "944", y1: "606", x2: "944", y2: "656", stroke: "#52b755", "stroke-width": "4" }),
+        svgEl("circle", { cx: "944", cy: "572", r: "9.5", fill: "#82c9f0", stroke: "#456f8c", "stroke-width": "2" }),
+        svgEl("circle", { cx: "957", cy: "582", r: "9.5", fill: "#82c9f0", stroke: "#456f8c", "stroke-width": "2" }),
+        svgEl("circle", { cx: "952", cy: "596", r: "9.5", fill: "#82c9f0", stroke: "#456f8c", "stroke-width": "2" }),
+        svgEl("circle", { cx: "936", cy: "596", r: "9.5", fill: "#82c9f0", stroke: "#456f8c", "stroke-width": "2" }),
+        svgEl("circle", { cx: "931", cy: "582", r: "9.5", fill: "#82c9f0", stroke: "#456f8c", "stroke-width": "2" }),
+        svgEl("circle", { cx: "944", cy: "586", r: "7.5", fill: "#fdd85d", stroke: "#d49d2a", "stroke-width": "2" })
+      ])
+    );
+
+    return svg;
   }
 
   function renderProgressPage() {
     const stats = computeOverallStats();
     const summaryContainer = document.getElementById("progress-summary-cards");
-    summaryContainer.innerHTML = `
-      <div class="card kpi-card">
-        <span class="kpi-label">Overall Completion</span>
-        <strong>${stats.overallPct}%</strong>
-        <span class="muted">${stats.modulesDone + stats.activitiesDone} of ${stats.totalModules + stats.totalActivities} items done</span>
-      </div>
-      <div class="card kpi-card">
-        <span class="kpi-label">Modules Completed</span>
-        <strong>${stats.modulesDone} / ${stats.totalModules}</strong>
-        <span class="muted">Mark complete on Dashboard or Lessons</span>
-      </div>
-      <div class="card kpi-card">
-        <span class="kpi-label">Activities Completed</span>
-        <strong>${stats.activitiesDone} / ${stats.totalActivities}</strong>
-        <span class="muted">Score recorded for each finished run</span>
-      </div>
-      <div class="card kpi-card">
-        <span class="kpi-label">Average Best Score</span>
-        <strong>${stats.avgBest !== null ? `${stats.avgBest}%` : "—"}</strong>
-        <span class="muted">Across attempted activities</span>
-      </div>
-    `;
+    clearNode(summaryContainer);
+
+    const kpis = [
+      ["Overall Completion", `${stats.overallPct}%`, `${stats.modulesDone + stats.activitiesDone} of ${stats.totalModules + stats.totalActivities} items done`],
+      ["Modules Completed", `${stats.modulesDone} / ${stats.totalModules}`, "Mark complete on Dashboard or Lessons"],
+      ["Graded Activities", `${stats.activitiesDone} / ${stats.totalActivities}`, "Simulator is ungraded and excluded"],
+      ["Average Best Score", stats.avgBest !== null ? `${stats.avgBest}%` : "—", "Across attempted graded activities"]
+    ];
+    kpis.forEach(([label, val, sub]) => {
+      summaryContainer.appendChild(
+        dom("div", { className: "card kpi-card" }, [
+          dom("span", { className: "kpi-label", text: label }),
+          dom("strong", { text: val }),
+          dom("span", { className: "muted", text: sub })
+        ])
+      );
+    });
 
     document.getElementById("table-completion-badge").textContent =
       `${stats.activitiesDone} / ${stats.totalActivities} Completed`;
 
     const tbody = document.getElementById("progress-table-body");
-    tbody.innerHTML = ACTIVITIES.map((act) => {
+    clearNode(tbody);
+    ACTIVITIES.forEach((act) => {
       const sc = appState.progress.scores[act.id];
       const done = sc.attempts > 0;
-      return `
-        <tr>
-          <td><strong>${escapeHtml(act.title)}</strong></td>
-          <td>${escapeHtml(act.topic)}</td>
-          <td>${sc.attempts}</td>
-          <td>${sc.latest !== null ? `${sc.latest}%` : "—"}</td>
-          <td><strong>${sc.best !== null ? `${sc.best}%` : "—"}</strong></td>
-          <td>
-            <span class="pill ${done ? "pill-success" : "pill-warning"}">
-              ${done ? "Completed" : "Not Attempted"}
-            </span>
-          </td>
-          <td>
-            <button type="button" class="btn btn-sm btn-secondary" data-launch-activity="${act.id}">
-              ${done ? "Retry" : "Start"}
-            </button>
-          </td>
-        </tr>
-      `;
-    }).join("");
+      tbody.appendChild(
+        dom("tr", null, [
+          dom("td", null, [dom("strong", { text: act.title })]),
+          dom("td", { text: act.topic }),
+          dom("td", { text: String(sc.attempts) }),
+          dom("td", { text: sc.latest !== null ? `${sc.latest}%` : "—" }),
+          dom("td", null, [dom("strong", { text: sc.best !== null ? `${sc.best}%` : "—" })]),
+          dom("td", null, [
+            dom("span", {
+              className: `pill ${done ? "pill-success" : "pill-warning"}`,
+              text: done ? "✓ Completed" : "Not Attempted"
+            })
+          ]),
+          dom("td", null, [
+            dom("button", {
+              type: "button",
+              className: "btn btn-sm btn-secondary",
+              text: done ? "Retry" : "Start",
+              attrs: { "data-launch-activity": act.id }
+            })
+          ])
+        ])
+      );
+    });
 
-    // Certificate of Completion (shown ONLY when all modules & activities are 100% complete)
     const certContainer = document.getElementById("certificate-container");
-    if (stats.overallPct === 100 && appState.student) {
+    clearNode(certContainer);
+    const unlocked = isCertificateUnlocked(appState.progress);
+
+    if (unlocked && appState.student) {
       if (!appState.progress.completedAt) {
         saveProgress();
       }
       const savedDate = appState.progress.completedAt;
-      const titleLetters = [
-        ["C", "#df4f45"],
-        ["o", "#f29b38"],
-        ["n", "#ecc146"],
-        ["g", "#52b755"],
-        ["r", "#4a82d1"],
-        ["a", "#7f4cc9"],
-        ["t", "#e85d75"],
-        ["u", "#f29b38"],
-        ["l", "#52b755"],
-        ["a", "#4a82d1"],
-        ["t", "#7f4cc9"],
-        ["i", "#4a82d1"],
-        ["o", "#e85d75"],
-        ["n", "#52b755"],
-        ["s", "#f29b38"],
-        ["!", "#ecc146"]
-      ]
-        .map(([ch, color]) => `<span style="color:${color}">${ch}</span>`)
-        .join("");
+      const letterDefs = [
+        ["C", "c-red"],
+        ["o", "c-orange"],
+        ["n", "c-gold"],
+        ["g", "c-green"],
+        ["r", "c-blue"],
+        ["a", "c-purple"],
+        ["t", "c-pink"],
+        ["u", "c-orange"],
+        ["l", "c-green"],
+        ["a", "c-blue"],
+        ["t", "c-purple"],
+        ["i", "c-blue"],
+        ["o", "c-pink"],
+        ["n", "c-green"],
+        ["s", "c-orange"],
+        ["!", "c-gold"]
+      ];
 
-      certContainer.innerHTML = `
-        <div class="cert-actions-bar no-print">
-          <div>
-            <p class="eyebrow">100% Complete</p>
-            <h2 style="margin:0; font-size:1.25rem;">Certificate of Completion</h2>
-          </div>
-          <button type="button" class="btn btn-emerald" id="print-cert-btn">
-            Print / Save as PDF
-          </button>
-        </div>
+      const wavyUnderline = svgEl(
+        "svg",
+        {
+          class: "crayon-wavy-underline",
+          viewBox: "0 0 360 16",
+          preserveAspectRatio: "none",
+          "aria-hidden": "true"
+        },
+        [
+          svgEl("path", {
+            d: "M4 9 Q28 2 52 9 T100 9 T148 9 T196 9 T244 9 T292 9 T340 9 T356 8",
+            fill: "none",
+            stroke: "#4a82d1",
+            "stroke-width": "3.5",
+            "stroke-linecap": "round"
+          })
+        ]
+      );
 
-        <div class="crayon-cert-frame">
-          <div class="crayon-cert" role="region" aria-label="Certificate of Completion for ${escapeHtml(appState.student.name)}">
-            <!-- Hand-drawn Crayon Decorative SVG Frame & Illustrations -->
-            <svg class="crayon-cert-art" viewBox="0 0 1000 710" preserveAspectRatio="none" aria-hidden="true">
-              <defs>
-                <filter id="crayon-rough" x="-5%" y="-5%" width="110%" height="110%">
-                  <feTurbulence type="fractalNoise" baseFrequency="0.06" numOctaves="3" result="noise" />
-                  <feDisplacementMap in="SourceGraphic" in2="noise" scale="2.8" xChannelSelector="R" yChannelSelector="G" />
-                </filter>
-              </defs>
+      certContainer.appendChild(
+        dom("div", { className: "cert-actions-bar no-print" }, [
+          dom("div", null, [
+            dom("p", { className: "eyebrow", text: "100% Complete" }),
+            dom("h2", { text: "Certificate of Completion" })
+          ]),
+          dom("button", {
+            type: "button",
+            id: "print-cert-btn",
+            className: "btn btn-emerald",
+            text: "Print / Save as PDF",
+            on: { click: () => window.print() }
+          })
+        ])
+      );
 
-              <!-- Cream paper -->
-              <rect x="0" y="0" width="1000" height="710" fill="#fdf9ec" />
-
-              <!-- Outer red border, middle blue border, inner yellow dotted border -->
-              <g filter="url(#crayon-rough)">
-                <rect x="18" y="18" width="964" height="674" fill="none" stroke="#df4f45" stroke-width="7" rx="4" />
-                <rect x="33" y="33" width="934" height="644" fill="none" stroke="#4a82d1" stroke-width="6" rx="3" />
-              </g>
-              <rect
-                x="48"
-                y="48"
-                width="904"
-                height="614"
-                fill="none"
-                stroke="#ecc146"
-                stroke-width="4.5"
-                stroke-dasharray="1 13"
-                stroke-linecap="round"
-              />
-
-              <!-- Top-center red star -->
-              <polygon
-                points="500,19 505,30 517,31 508,39 510,51 500,45 490,51 492,39 483,31 495,30"
-                fill="#df4f45"
-                stroke="#b8372e"
-                stroke-width="2"
-                filter="url(#crayon-rough)"
-              />
-
-              <!-- Top-left Smiling Sun -->
-              <g filter="url(#crayon-rough)">
-                <line x1="112" y1="44" x2="112" y2="66" stroke="#f29f2c" stroke-width="4.5" stroke-linecap="round" />
-                <line x1="112" y1="168" x2="112" y2="190" stroke="#f29f2c" stroke-width="4.5" stroke-linecap="round" />
-                <line x1="40" y1="118" x2="62" y2="118" stroke="#f29f2c" stroke-width="4.5" stroke-linecap="round" />
-                <line x1="162" y1="118" x2="184" y2="118" stroke="#f29f2c" stroke-width="4.5" stroke-linecap="round" />
-                <line x1="60" y1="68" x2="76" y2="84" stroke="#f29f2c" stroke-width="4.5" stroke-linecap="round" />
-                <line x1="148" y1="152" x2="164" y2="168" stroke="#f29f2c" stroke-width="4.5" stroke-linecap="round" />
-                <line x1="164" y1="68" x2="148" y2="84" stroke="#f29f2c" stroke-width="4.5" stroke-linecap="round" />
-                <line x1="76" y1="152" x2="60" y2="168" stroke="#f29f2c" stroke-width="4.5" stroke-linecap="round" />
-                <circle cx="112" cy="118" r="40" fill="#fdd85d" stroke="#f29f2c" stroke-width="4" />
-                <circle cx="99" cy="111" r="3" fill="#4d3b1e" />
-                <circle cx="125" cy="111" r="3" fill="#4d3b1e" />
-                <path d="M97 126 Q112 141 127 126" fill="none" stroke="#df4f45" stroke-width="3.8" stroke-linecap="round" />
-              </g>
-
-              <!-- Top-right Rainbow & Clouds -->
-              <g filter="url(#crayon-rough)">
-                <path d="M800 156 A72 72 0 0 1 944 156" fill="none" stroke="#df4f45" stroke-width="9.5" stroke-linecap="round" />
-                <path d="M810 156 A62 62 0 0 1 934 156" fill="none" stroke="#f29b38" stroke-width="9.5" stroke-linecap="round" />
-                <path d="M820 156 A52 52 0 0 1 924 156" fill="none" stroke="#f4d142" stroke-width="9.5" stroke-linecap="round" />
-                <path d="M830 156 A42 42 0 0 1 914 156" fill="none" stroke="#52b755" stroke-width="9.5" stroke-linecap="round" />
-                <path d="M840 156 A32 32 0 0 1 904 156" fill="none" stroke="#4a82d1" stroke-width="9.5" stroke-linecap="round" />
-                <!-- Left cloud -->
-                <path
-                  d="M784 166 C784 154 795 148 804 152 C808 142 823 142 828 152 C837 150 845 157 844 166 Z"
-                  fill="#ffffff"
-                  stroke="#7ca8dc"
-                  stroke-width="2.8"
-                />
-                <!-- Right cloud -->
-                <path
-                  d="M916 166 C916 156 924 150 932 153 C937 143 952 144 956 154 C966 153 972 159 971 166 Z"
-                  fill="#ffffff"
-                  stroke="#7ca8dc"
-                  stroke-width="2.8"
-                />
-              </g>
-
-              <!-- Scattered Stars -->
-              <g filter="url(#crayon-rough)">
-                <!-- Yellow top-left star -->
-                <polygon points="290,58 296,73 312,74 300,84 304,100 290,91 276,100 280,84 268,74 284,73" fill="#fdd85d" stroke="#e2a829" stroke-width="2.5" />
-                <!-- Pink top-right star -->
-                <polygon points="722,60 728,74 742,75 731,84 734,98 722,90 710,98 713,84 702,75 716,74" fill="#f48fb1" stroke="#d85b86" stroke-width="2.5" />
-                <!-- Blue mid-left star -->
-                <polygon points="150,276 156,291 172,292 160,302 164,318 150,309 136,318 140,302 128,292 144,291" fill="#7fc8f0" stroke="#4a82d1" stroke-width="2.5" />
-                <!-- Green mid-right star -->
-                <polygon points="852,302 858,317 874,318 862,328 866,344 852,335 838,344 842,328 830,318 846,317" fill="#9be26f" stroke="#52b755" stroke-width="2.5" />
-                <!-- Orange lower-left star -->
-                <polygon points="154,446 159,459 172,460 162,468 165,481 154,473 143,481 146,468 136,460 149,459" fill="#f5a242" stroke="#cc7219" stroke-width="2.5" />
-                <!-- Purple lower-right star -->
-                <polygon points="830,438 835,450 848,451 838,459 841,472 830,464 819,472 822,459 812,451 825,450" fill="#be9be8" stroke="#7f4cc9" stroke-width="2.5" />
-              </g>
-
-              <!-- Bottom-right Gold A+ Great Job Seal -->
-              <g filter="url(#crayon-rough)">
-                <circle cx="882" cy="536" r="50" fill="#fdd864" stroke="#ebb234" stroke-width="4" />
-                <circle cx="882" cy="536" r="42" fill="none" stroke="#e6a828" stroke-width="1.5" />
-                <text
-                  x="882"
-                  y="534"
-                  text-anchor="middle"
-                  transform="rotate(-8 882 534)"
-                  fill="#7c4d10"
-                  font-family="Comic Sans MS, Chalkboard SE, cursive, sans-serif"
-                  font-size="28"
-                  font-weight="800"
-                >A+</text>
-                <text
-                  x="882"
-                  y="557"
-                  text-anchor="middle"
-                  transform="rotate(-6 882 557)"
-                  fill="#7c4d10"
-                  font-family="Comic Sans MS, Chalkboard SE, cursive, sans-serif"
-                  font-size="13"
-                  font-weight="700"
-                >Great job!</text>
-              </g>
-
-              <!-- Bottom Zig-Zag Green Grass -->
-              <polyline
-                filter="url(#crayon-rough)"
-                fill="none"
-                stroke="#52b755"
-                stroke-width="3.8"
-                stroke-linejoin="round"
-                points="56,658 64,630 72,658 80,626 88,658 96,632 104,658 112,625 120,658 128,632 136,658 144,626 152,658 160,632 168,658 176,626 184,658 192,630 200,658 208,625 216,658 224,630 232,658 240,625 248,658 256,632 264,658 272,626 280,658 288,632 296,658 304,625 312,658 320,630 328,658 336,626 344,658 352,632 360,658 368,626 376,658 384,630 392,658 400,626 408,658 416,632 424,658 432,625 440,658 448,632 456,658 464,626 472,658 480,630 488,658 496,625 504,658 512,632 520,658 528,626 536,658 544,630 552,658 560,626 568,658 576,632 584,658 592,625 600,658 608,632 616,658 624,626 632,658 640,630 648,658 656,626 664,658 672,632 680,658 688,625 696,658 704,630 712,658 720,626 728,658 736,632 744,658 752,625 760,658 768,630 776,658 784,626 792,658 800,632 808,658 816,625 824,658 832,632 840,658 848,626 856,658 864,630 872,658 880,626 888,658 896,632 904,658 912,625 920,658 928,630 936,658 944,628 948,658"
-              />
-
-              <!-- Flower 1 (Pink, far left) -->
-              <g filter="url(#crayon-rough)">
-                <line x1="106" y1="600" x2="106" y2="656" stroke="#52b755" stroke-width="4" />
-                <ellipse cx="95" cy="634" rx="10" ry="5" transform="rotate(-25 95 634)" fill="#7ed968" stroke="#52b755" stroke-width="2" />
-                <circle cx="106" cy="566" r="10" fill="#f497b8" stroke="#6c4d5b" stroke-width="2" />
-                <circle cx="120" cy="576" r="10" fill="#f497b8" stroke="#6c4d5b" stroke-width="2" />
-                <circle cx="115" cy="591" r="10" fill="#f497b8" stroke="#6c4d5b" stroke-width="2" />
-                <circle cx="97" cy="591" r="10" fill="#f497b8" stroke="#6c4d5b" stroke-width="2" />
-                <circle cx="92" cy="576" r="10" fill="#f497b8" stroke="#6c4d5b" stroke-width="2" />
-                <circle cx="106" cy="580" r="8" fill="#fdd85d" stroke="#d49d2a" stroke-width="2" />
-              </g>
-
-              <!-- Flower 2 (Orange, left near Date) -->
-              <g filter="url(#crayon-rough)">
-                <path d="M188 634 Q205 604 228 628 Q248 648 268 608" fill="none" stroke="#9b63d6" stroke-width="3.5" stroke-linecap="round" />
-                <line x1="232" y1="556" x2="232" y2="656" stroke="#52b755" stroke-width="4.5" />
-                <ellipse cx="220" cy="616" rx="11" ry="5.5" transform="rotate(-25 220 616)" fill="#7ed968" stroke="#52b755" stroke-width="2" />
-                <circle cx="232" cy="518" r="11" fill="#f6aa47" stroke="#7d5324" stroke-width="2" />
-                <circle cx="247" cy="528" r="11" fill="#f6aa47" stroke="#7d5324" stroke-width="2" />
-                <circle cx="242" cy="544" r="11" fill="#f6aa47" stroke="#7d5324" stroke-width="2" />
-                <circle cx="222" cy="544" r="11" fill="#f6aa47" stroke="#7d5324" stroke-width="2" />
-                <circle cx="217" cy="528" r="11" fill="#f6aa47" stroke="#7d5324" stroke-width="2" />
-                <circle cx="232" cy="532" r="9" fill="#fdd85d" stroke="#d49d2a" stroke-width="2" />
-              </g>
-
-              <!-- Flower 3 (Purple, right near Instructor signature) -->
-              <g filter="url(#crayon-rough)">
-                <path d="M726 628 Q748 596 768 624 Q786 648 806 608" fill="none" stroke="#f28ab2" stroke-width="3.5" stroke-linecap="round" />
-                <line x1="792" y1="588" x2="792" y2="656" stroke="#52b755" stroke-width="4" />
-                <ellipse cx="803" cy="624" rx="10" ry="5" transform="rotate(25 803 624)" fill="#7ed968" stroke="#52b755" stroke-width="2" />
-                <circle cx="792" cy="552" r="10" fill="#b48de6" stroke="#5b467a" stroke-width="2" />
-                <circle cx="806" cy="562" r="10" fill="#b48de6" stroke="#5b467a" stroke-width="2" />
-                <circle cx="801" cy="577" r="10" fill="#b48de6" stroke="#5b467a" stroke-width="2" />
-                <circle cx="783" cy="577" r="10" fill="#b48de6" stroke="#5b467a" stroke-width="2" />
-                <circle cx="778" cy="562" r="10" fill="#b48de6" stroke="#5b467a" stroke-width="2" />
-                <circle cx="792" cy="566" r="8" fill="#fdd85d" stroke="#d49d2a" stroke-width="2" />
-              </g>
-
-              <!-- Flower 4 (Blue, far right) -->
-              <g filter="url(#crayon-rough)">
-                <line x1="944" y1="606" x2="944" y2="656" stroke="#52b755" stroke-width="4" />
-                <circle cx="944" cy="572" r="9.5" fill="#82c9f0" stroke="#456f8c" stroke-width="2" />
-                <circle cx="957" cy="582" r="9.5" fill="#82c9f0" stroke="#456f8c" stroke-width="2" />
-                <circle cx="952" cy="596" r="9.5" fill="#82c9f0" stroke="#456f8c" stroke-width="2" />
-                <circle cx="936" cy="596" r="9.5" fill="#82c9f0" stroke="#456f8c" stroke-width="2" />
-                <circle cx="931" cy="582" r="9.5" fill="#82c9f0" stroke="#456f8c" stroke-width="2" />
-                <circle cx="944" cy="586" r="7.5" fill="#fdd85d" stroke="#d49d2a" stroke-width="2" />
-              </g>
-            </svg>
-
-            <!-- Certificate Text Content -->
-            <div class="crayon-cert-content">
-              <div>
-                <h2 class="crayon-title">${titleLetters}</h2>
-                <p class="crayon-subtitle">This certificate proudly goes to</p>
-              </div>
-
-              <div class="crayon-name-wrap">
-                <div class="crayon-student-name">${escapeHtml(appState.student.name)}</div>
-                <svg class="crayon-wavy-underline" viewBox="0 0 360 16" preserveAspectRatio="none" aria-hidden="true">
-                  <path
-                    d="M4 9 Q28 2 52 9 T100 9 T148 9 T196 9 T244 9 T292 9 T340 9 T356 8"
-                    fill="none"
-                    stroke="#4a82d1"
-                    stroke-width="3.5"
-                    stroke-linecap="round"
-                  />
-                </svg>
-              </div>
-
-              <div>
-                <p class="crayon-connector">for completing the course</p>
-                <p class="crayon-course-title">Microservices and Distributed Systems</p>
-              </div>
-
-              <p class="crayon-body-copy">
-                Congratulations! You went from one giant monolith to lots of tiny services, learned how they find and talk to each other, and survived the wild world of distributed systems. We're so proud of you!
-              </p>
-
-              <div class="crayon-sig-row">
-                <div class="crayon-sig-block">
-                  <div class="crayon-sig-value">${escapeHtml(savedDate)}</div>
-                  <div class="crayon-sig-line"></div>
-                  <span class="crayon-sig-label">Date</span>
-                </div>
-                <div class="crayon-sig-block">
-                  <div class="crayon-sig-value crayon-sig-cursive">Prof. Maria Santos</div>
-                  <div class="crayon-sig-line"></div>
-                  <span class="crayon-sig-label">Instructor's signature</span>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-      `;
-      const printBtn = document.getElementById("print-cert-btn");
-      if (printBtn) {
-        printBtn.addEventListener("click", () => window.print());
-      }
+      certContainer.appendChild(
+        dom("div", { className: "crayon-cert-frame" }, [
+          dom(
+            "div",
+            {
+              className: "crayon-cert",
+              role: "region",
+              attrs: { "aria-label": `Certificate of Completion for ${USER.name}` }
+            },
+            [
+              buildCrayonCertificateSvg(),
+              dom("div", { className: "crayon-cert-content" }, [
+                dom("div", null, [
+                  dom(
+                    "h2",
+                    { className: "crayon-title" },
+                    letterDefs.map(([ch, cls]) => dom("span", { className: cls, text: ch }))
+                  ),
+                  dom("p", { className: "crayon-subtitle", text: "This certificate proudly goes to" })
+                ]),
+                dom("div", { className: "crayon-name-wrap" }, [
+                  dom("div", { className: "crayon-student-name", text: USER.name }),
+                  wavyUnderline
+                ]),
+                dom("div", null, [
+                  dom("p", { className: "crayon-connector", text: "for completing the course" }),
+                  dom("p", { className: "crayon-course-title", text: "Microservices and Distributed Systems" })
+                ]),
+                dom("p", {
+                  className: "crayon-body-copy",
+                  text:
+                    "Congratulations! You went from one giant monolith to lots of tiny services, learned how they find and talk to each other, and survived the wild world of distributed systems. We're so proud of you!"
+                }),
+                dom("div", { className: "crayon-sig-row" }, [
+                  dom("div", { className: "crayon-sig-block" }, [
+                    dom("div", { className: "crayon-sig-value", text: savedDate }),
+                    dom("div", { className: "crayon-sig-line" }),
+                    dom("span", { className: "crayon-sig-label", text: "Date" })
+                  ]),
+                  dom("div", { className: "crayon-sig-block" }, [
+                    dom("div", { className: "crayon-sig-value crayon-sig-cursive", text: "Prof. Maria Santos" }),
+                    dom("div", { className: "crayon-sig-line" }),
+                    dom("span", { className: "crayon-sig-label", text: "Instructor's signature" })
+                  ])
+                ])
+              ])
+            ]
+          )
+        ])
+      );
     } else {
       const remainingMods = stats.totalModules - stats.modulesDone;
       const remainingActs = stats.totalActivities - stats.activitiesDone;
-      certContainer.innerHTML = `
-        <div class="card certificate-locked">
-          <p class="eyebrow">Certificate of Completion — Locked (${stats.overallPct}%)</p>
-          <h2>Reach 100% to Unlock Your Certificate</h2>
-          <p class="muted">
-            Remaining: <strong>${remainingMods}</strong> module${remainingMods === 1 ? "" : "s"} to mark complete and
-            <strong>${remainingActs}</strong> activit${remainingActs === 1 ? "y" : "ies"} to finish.
-          </p>
-          <div class="header-actions" style="justify-content: center; margin-top: 1rem;">
-            ${remainingMods > 0 ? `<button type="button" class="btn btn-outline" data-goto="dashboard">Complete Modules</button>` : ""}
-            ${remainingActs > 0 ? `<button type="button" class="btn btn-primary" data-goto="activities">Continue Activities</button>` : ""}
-          </div>
-        </div>
-      `;
+      certContainer.appendChild(
+        dom("div", { className: "card certificate-locked" }, [
+          dom("p", { className: "eyebrow", text: `Certificate of Completion — Locked (${stats.overallPct}%)` }),
+          dom("h2", { text: "Reach 100% to Unlock Your Certificate" }),
+          dom("p", { className: "muted" }, [
+            "Remaining: ",
+            dom("strong", { text: String(remainingMods) }),
+            ` module${remainingMods === 1 ? "" : "s"} to mark complete and `,
+            dom("strong", { text: String(remainingActs) }),
+            ` graded activit${remainingActs === 1 ? "y" : "ies"} to finish.`
+          ]),
+          dom("div", { className: "header-actions cert-locked-actions" }, [
+            remainingMods > 0
+              ? dom("button", { type: "button", className: "btn btn-outline", text: "Complete Modules", attrs: { "data-goto": "dashboard" } })
+              : null,
+            remainingActs > 0
+              ? dom("button", { type: "button", className: "btn btn-primary", text: "Continue Activities", attrs: { "data-goto": "activities" } })
+              : null
+          ])
+        ])
+      );
     }
   }
 
   // ==========================================================================
-  // ACTIVITIES RENDERERS & CONTROLLERS
+  // 5 GRADED ACTIVITIES RENDERERS & CONTROLLERS
   // ==========================================================================
   function renderActivityTabs() {
     const tabsEl = document.getElementById("activity-tabs");
-    tabsEl.innerHTML = ACTIVITIES.map((act) => {
-      const active = appState.activeActivity === act.id;
+    clearNode(tabsEl);
+    ACTIVITIES.forEach((act) => {
+      const active = appState.runtime.activeActivity === act.id;
       const sc = appState.progress.scores[act.id];
       const badgeText = sc.best !== null ? `${sc.best}%` : "New";
-      return `
-        <button
-          type="button"
-          role="tab"
-          aria-selected="${active ? "true" : "false"}"
-          class="activity-tab ${active ? "active" : ""}"
-          data-activity-tab="${act.id}"
-        >
-          <span>${escapeHtml(act.shortLabel)}</span>
-          <span class="pill">${badgeText}</span>
-        </button>
-      `;
-    }).join("");
+      tabsEl.appendChild(
+        dom(
+          "button",
+          {
+            type: "button",
+            role: "tab",
+            className: `activity-tab ${active ? "active" : ""}`,
+            attrs: {
+              "aria-selected": active ? "true" : "false",
+              "data-activity-tab": act.id
+            }
+          },
+          [
+            dom("span", { text: act.shortLabel }),
+            dom("span", { className: "pill", text: badgeText })
+          ]
+        )
+      );
+    });
   }
 
   function renderActiveActivity() {
     const ws = document.getElementById("activity-workspace");
-    switch (appState.activeActivity) {
+    clearNode(ws);
+    switch (appState.runtime.activeActivity) {
       case "quiz":
         renderQuizActivity(ws);
         break;
@@ -1428,9 +2463,6 @@
         break;
       case "matching":
         renderMatchingActivity(ws);
-        break;
-      case "discovery":
-        renderDiscoveryActivity(ws);
         break;
       case "communication":
         renderCommunicationActivity(ws);
@@ -1443,123 +2475,227 @@
     }
   }
 
-  // --------------------------------------------------------------------------
-  // ACTIVITY 1: 10-QUESTION QUIZ
-  // --------------------------------------------------------------------------
+  // 1. Quiz
   function renderQuizActivity(container) {
+    clearNode(container);
     const rt = appState.runtime.quiz;
+    const totalQ = QUIZ_QUESTIONS.length;
     const answeredCount = Object.keys(rt.answers).length;
+
     let correctCount = 0;
     QUIZ_QUESTIONS.forEach((q, idx) => {
       if (rt.answers[idx] === q.correctIndex) correctCount++;
     });
+    const pct = Math.round((correctCount / totalQ) * 100);
+    const inSummaryView = rt.currentStep >= totalQ && answeredCount === totalQ;
 
-    const allDone = answeredCount === QUIZ_QUESTIONS.length;
-    const pct = Math.round((correctCount / QUIZ_QUESTIONS.length) * 100);
-
-    container.innerHTML = `
-      <div class="activity-header">
-        <div>
-          <h2>1. Microservices &amp; Distributed Systems Quiz</h2>
-          <p>Select the best answer for all 10 questions. Instant feedback appears after each choice.</p>
-        </div>
-        <div class="activity-controls">
-          <span class="pill pill-accent">Answered: ${answeredCount} / ${QUIZ_QUESTIONS.length}</span>
-          <button type="button" class="btn btn-outline btn-sm" id="quiz-retry-btn">Retry Quiz</button>
-        </div>
-      </div>
-
-      ${
-        allDone
-          ? `<div class="score-banner">
-              <strong>Quiz Complete! Final Score: ${correctCount} / ${QUIZ_QUESTIONS.length} (${pct}%)</strong>
-              <button type="button" class="btn btn-primary btn-sm" id="quiz-retry-banner-btn">Retry for Higher Score</button>
-            </div>`
-          : ""
-      }
-
-      <div class="question-list">
-        ${QUIZ_QUESTIONS.map((q, qIdx) => {
-          const picked = rt.answers[qIdx];
-          const isAnswered = typeof picked === "number";
-          const isCorrect = picked === q.correctIndex;
-          return `
-            <div class="question-card">
-              <div class="question-meta">
-                <span class="pill">${escapeHtml(q.topic)}</span>
-                <span class="muted" style="font-size:0.82rem;">Question ${qIdx + 1} of ${QUIZ_QUESTIONS.length}</span>
-              </div>
-              <p class="question-title">${escapeHtml(q.question)}</p>
-              <div class="options-stack">
-                ${q.options
-                  .map((opt, oIdx) => {
-                    let cls = "choice-btn";
-                    if (isAnswered) {
-                      if (oIdx === q.correctIndex) cls += " is-correct";
-                      else if (oIdx === picked) cls += " is-wrong";
-                    }
-                    return `
-                      <button
-                        type="button"
-                        class="${cls}"
-                        data-quiz-q="${qIdx}"
-                        data-quiz-opt="${oIdx}"
-                        ${isAnswered ? "disabled" : ""}
-                      >
-                        <strong>${String.fromCharCode(65 + oIdx)}.</strong>
-                        <span>${escapeHtml(opt)}</span>
-                      </button>
-                    `;
-                  })
-                  .join("")}
-              </div>
-              ${
-                isAnswered
-                  ? `<div class="feedback-box ${isCorrect ? "correct" : "wrong"}">
-                      <strong>${isCorrect ? "Correct!" : "Not quite."}</strong> ${escapeHtml(q.explanation)}
-                    </div>`
-                  : ""
-              }
-            </div>
-          `;
-        }).join("")}
-      </div>
-    `;
-
-    container.querySelectorAll("[data-quiz-q]").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        const qIdx = Number(btn.getAttribute("data-quiz-q"));
-        const oIdx = Number(btn.getAttribute("data-quiz-opt"));
-        if (typeof rt.answers[qIdx] === "number") return;
-        rt.answers[qIdx] = oIdx;
-
-        const nowAnswered = Object.keys(rt.answers).length;
-        if (nowAnswered === QUIZ_QUESTIONS.length && !rt.saved) {
-          let scoreCount = 0;
-          QUIZ_QUESTIONS.forEach((item, i) => {
-            if (rt.answers[i] === item.correctIndex) scoreCount++;
-          });
-          rt.saved = true;
-          recordActivityScore("quiz", (scoreCount / QUIZ_QUESTIONS.length) * 100);
-        }
-        renderQuizActivity(container);
-      });
-    });
-
-    const resetHandler = () => {
-      appState.runtime.quiz = { answers: {}, saved: false };
+    const resetQuiz = () => {
+      appState.runtime.quiz = createQuizRuntime();
+      saveRuntime();
       renderQuizActivity(container);
     };
-    const retryBtn = document.getElementById("quiz-retry-btn");
-    const retryBannerBtn = document.getElementById("quiz-retry-banner-btn");
-    if (retryBtn) retryBtn.addEventListener("click", resetHandler);
-    if (retryBannerBtn) retryBannerBtn.addEventListener("click", resetHandler);
+
+    container.appendChild(
+      dom("div", { className: "activity-header" }, [
+        dom("div", null, [
+          dom("h2", { text: "1. Microservices & Distributed Systems Quiz" }),
+          dom("p", {
+            text: "Questions and answer choices are randomized on each attempt. Answer each question to unlock the next."
+          })
+        ]),
+        dom("div", { className: "activity-controls" }, [
+          dom("span", { className: "pill pill-accent", text: `Answered: ${answeredCount} / ${totalQ}` }),
+          dom("button", {
+            type: "button",
+            className: "btn btn-outline btn-sm",
+            text: "Retry / Shuffle Quiz",
+            on: { click: resetQuiz }
+          })
+        ])
+      ])
+    );
+
+    if (inSummaryView) {
+      container.appendChild(
+        dom("div", { className: "score-banner" }, [
+          dom("strong", { text: `✓ Quiz Complete! Final Score: ${correctCount} / ${totalQ} (${pct}%)` }),
+          dom("button", {
+            type: "button",
+            className: "btn btn-primary btn-sm",
+            text: "Retry with New Order",
+            on: { click: resetQuiz }
+          })
+        ])
+      );
+
+      const reviewList = dom("div", { className: "question-list" });
+      rt.questionOrder.forEach((qIdx, pos) => {
+        const q = QUIZ_QUESTIONS[qIdx];
+        const pickedOrig = rt.answers[qIdx];
+        const isCorrect = pickedOrig === q.correctIndex;
+        reviewList.appendChild(
+          dom("div", { className: "question-card" }, [
+            dom("div", { className: "question-meta" }, [
+              dom("span", { className: "pill", text: `Q${pos + 1} • ${q.topic}` }),
+              dom("span", {
+                className: `pill ${isCorrect ? "pill-success" : "pill-danger"}`,
+                text: isCorrect ? "✓ Correct" : "✕ Incorrect"
+              })
+            ]),
+            dom("p", { className: "question-title", text: q.question }),
+            dom("p", { className: "small-meta", text: `Your answer: ${q.options[pickedOrig]}` }),
+            !isCorrect ? dom("p", { className: "small-meta", text: `Correct answer: ${q.options[q.correctIndex]}` }) : null,
+            dom("div", { className: `feedback-box ${isCorrect ? "correct" : "wrong"}` }, [
+              dom("strong", { text: isCorrect ? "✓ Correct: " : "✕ Incorrect: " }),
+              q.optionExplanations[pickedOrig]
+            ])
+          ])
+        );
+      });
+      container.appendChild(reviewList);
+      return;
+    }
+
+    const step = Math.min(rt.currentStep, totalQ - 1);
+    const qIdx = rt.questionOrder[step];
+    const q = QUIZ_QUESTIONS[qIdx];
+    const optOrder = rt.optionOrders[qIdx];
+    const pickedOrig = rt.answers[qIdx];
+    const isAnswered = typeof pickedOrig === "number";
+    const isCorrect = pickedOrig === q.correctIndex;
+
+    const progressTrack = dom(
+      "div",
+      {
+        className: "progress-track",
+        role: "progressbar",
+        attrs: { "aria-valuemin": "0", "aria-valuemax": String(totalQ), "aria-valuenow": String(step + 1) }
+      },
+      [dom("div", { className: "progress-fill", styleWidth: `${Math.round(((step + 1) / totalQ) * 100)}%` })]
+    );
+
+    const optionsStack = dom("div", { className: "options-stack" });
+    optOrder.forEach((origOptIdx, displayIdx) => {
+      let cls = "choice-btn";
+      let prefixIcon = "";
+      if (isAnswered) {
+        if (origOptIdx === q.correctIndex) {
+          cls += " is-correct";
+          prefixIcon = "✓ ";
+        } else if (origOptIdx === pickedOrig) {
+          cls += " is-wrong";
+          prefixIcon = "✕ ";
+        }
+      }
+
+      optionsStack.appendChild(
+        dom(
+          "button",
+          {
+            type: "button",
+            className: cls,
+            disabled: isAnswered,
+            on: {
+              click: () => {
+                if (typeof rt.answers[qIdx] === "number") return;
+                rt.answers[qIdx] = origOptIdx;
+                saveRuntime();
+                renderQuizActivity(container);
+              }
+            }
+          },
+          [
+            dom("strong", { text: `${prefixIcon}${String.fromCharCode(65 + displayIdx)}.` }),
+            dom("span", { text: q.options[origOptIdx] })
+          ]
+        )
+      );
+    });
+
+    const cardChildren = [
+      dom("div", { className: "question-meta" }, [
+        dom("span", { className: "pill", text: q.topic }),
+        dom("span", { className: "muted question-meta-text", text: `Question ${step + 1} of ${totalQ}` })
+      ]),
+      dom("p", { className: "question-title", text: q.question }),
+      optionsStack
+    ];
+
+    if (isAnswered) {
+      cardChildren.push(
+        dom("div", { className: `feedback-box ${isCorrect ? "correct" : "wrong"}` }, [
+          dom("strong", { text: isCorrect ? "✓ Correct! " : "✕ Incorrect. " }),
+          q.optionExplanations[pickedOrig]
+        ])
+      );
+    }
+
+    const isLastStep = step === totalQ - 1;
+    const nextBtn = dom("button", {
+      type: "button",
+      className: "btn btn-emerald",
+      disabled: !isAnswered,
+      text: isLastStep ? "Finish & Save Score" : "Next Question →",
+      on: {
+        click: () => {
+          if (!isAnswered) return;
+          if (isLastStep) {
+            if (!rt.saved) {
+              let right = 0;
+              QUIZ_QUESTIONS.forEach((item, i) => {
+                if (rt.answers[i] === item.correctIndex) right++;
+              });
+              rt.saved = true;
+              rt.currentStep = totalQ;
+              recordActivityScore("quiz", (right / totalQ) * 100);
+            } else {
+              rt.currentStep = totalQ;
+              saveRuntime();
+            }
+          } else {
+            rt.currentStep = step + 1;
+            saveRuntime();
+          }
+          renderQuizActivity(container);
+        }
+      }
+    });
+
+    const prevBtn = dom("button", {
+      type: "button",
+      className: "btn btn-outline",
+      disabled: step === 0,
+      text: "← Previous",
+      on: {
+        click: () => {
+          if (step > 0) {
+            rt.currentStep = step - 1;
+            saveRuntime();
+            renderQuizActivity(container);
+          }
+        }
+      }
+    });
+
+    container.appendChild(
+      dom("div", { className: "quiz-stepper" }, [
+        progressTrack,
+        dom("div", { className: "question-card" }, cardChildren),
+        dom("div", { className: "quiz-nav-row" }, [
+          prevBtn,
+          dom("span", {
+            className: "muted small-meta",
+            text: isAnswered ? "Answer recorded — proceed when ready." : "Select an answer above before moving on."
+          }),
+          nextBtn
+        ])
+      ])
+    );
   }
 
-  // --------------------------------------------------------------------------
-  // ACTIVITY 2: MONOLITH OR MICROSERVICES?
-  // --------------------------------------------------------------------------
+  // 2. Monolith or Microservices?
   function renderArchitectureActivity(container) {
+    clearNode(container);
     const rt = appState.runtime.architecture;
     const answeredCount = Object.keys(rt.answers).length;
     let correctCount = 0;
@@ -1569,110 +2705,115 @@
     const allDone = answeredCount === ARCH_SCENARIOS.length;
     const pct = Math.round((correctCount / ARCH_SCENARIOS.length) * 100);
 
-    container.innerHTML = `
-      <div class="activity-header">
-        <div>
-          <h2>2. Monolith or Microservices?</h2>
-          <p>Evaluate each real-world scenario and choose the architecture that fits best.</p>
-        </div>
-        <div class="activity-controls">
-          <span class="pill pill-accent">Completed: ${answeredCount} / ${ARCH_SCENARIOS.length}</span>
-          <button type="button" class="btn btn-outline btn-sm" id="arch-retry-btn">Retry Scenarios</button>
-        </div>
-      </div>
-
-      ${
-        allDone
-          ? `<div class="score-banner">
-              <strong>Scenarios Complete! Score: ${correctCount} / ${ARCH_SCENARIOS.length} (${pct}%)</strong>
-              <button type="button" class="btn btn-primary btn-sm" id="arch-retry-banner-btn">Retry</button>
-            </div>`
-          : ""
-      }
-
-      <div class="question-list">
-        ${ARCH_SCENARIOS.map((sc, idx) => {
-          const picked = rt.answers[sc.id];
-          const isAnswered = Boolean(picked);
-          const isCorrect = picked === sc.answer;
-          return `
-            <div class="question-card">
-              <div class="question-meta">
-                <span class="pill">Scenario ${idx + 1}</span>
-                ${
-                  isAnswered
-                    ? `<span class="pill ${isCorrect ? "pill-success" : "pill-danger"}">${isCorrect ? "Optimal Choice" : "Suboptimal"}</span>`
-                    : ""
-                }
-              </div>
-              <p class="question-title">${escapeHtml(sc.title)}</p>
-              <p style="margin: 0 0 0.9rem; color: var(--text-muted);">${escapeHtml(sc.scenario)}</p>
-              <div class="options-grid">
-                <button
-                  type="button"
-                  class="choice-btn ${isAnswered && sc.answer === "monolith" ? "is-correct" : ""} ${isAnswered && picked === "monolith" && sc.answer !== "monolith" ? "is-wrong" : ""}"
-                  data-arch-id="${sc.id}"
-                  data-arch-choice="monolith"
-                  ${isAnswered ? "disabled" : ""}
-                >
-                  <strong>Monolith</strong>
-                </button>
-                <button
-                  type="button"
-                  class="choice-btn ${isAnswered && sc.answer === "microservices" ? "is-correct" : ""} ${isAnswered && picked === "microservices" && sc.answer !== "microservices" ? "is-wrong" : ""}"
-                  data-arch-id="${sc.id}"
-                  data-arch-choice="microservices"
-                  ${isAnswered ? "disabled" : ""}
-                >
-                  <strong>Microservices</strong>
-                </button>
-              </div>
-              ${
-                isAnswered
-                  ? `<div class="feedback-box ${isCorrect ? "correct" : "wrong"}">
-                      <strong>Recommended: ${sc.answer === "monolith" ? "Monolith" : "Microservices"}.</strong> ${escapeHtml(sc.reason)}
-                    </div>`
-                  : ""
-              }
-            </div>
-          `;
-        }).join("")}
-      </div>
-    `;
-
-    container.querySelectorAll("[data-arch-id]").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        const id = btn.getAttribute("data-arch-id");
-        const choice = btn.getAttribute("data-arch-choice");
-        if (rt.answers[id]) return;
-        rt.answers[id] = choice;
-
-        if (Object.keys(rt.answers).length === ARCH_SCENARIOS.length && !rt.saved) {
-          let right = 0;
-          ARCH_SCENARIOS.forEach((item) => {
-            if (rt.answers[item.id] === item.answer) right++;
-          });
-          rt.saved = true;
-          recordActivityScore("architecture", (right / ARCH_SCENARIOS.length) * 100);
-        }
-        renderArchitectureActivity(container);
-      });
-    });
-
     const reset = () => {
       appState.runtime.architecture = { answers: {}, saved: false };
+      saveRuntime();
       renderArchitectureActivity(container);
     };
-    const r1 = document.getElementById("arch-retry-btn");
-    const r2 = document.getElementById("arch-retry-banner-btn");
-    if (r1) r1.addEventListener("click", reset);
-    if (r2) r2.addEventListener("click", reset);
+
+    container.appendChild(
+      dom("div", { className: "activity-header" }, [
+        dom("div", null, [
+          dom("h2", { text: "2. Monolith or Microservices?" }),
+          dom("p", { text: "Evaluate each real-world scenario and choose the architecture that fits best." })
+        ]),
+        dom("div", { className: "activity-controls" }, [
+          dom("span", { className: "pill pill-accent", text: `Completed: ${answeredCount} / ${ARCH_SCENARIOS.length}` }),
+          dom("button", { type: "button", className: "btn btn-outline btn-sm", text: "Retry Scenarios", on: { click: reset } })
+        ])
+      ])
+    );
+
+    if (allDone) {
+      container.appendChild(
+        dom("div", { className: "score-banner" }, [
+          dom("strong", { text: `✓ Scenarios Complete! Score: ${correctCount} / ${ARCH_SCENARIOS.length} (${pct}%)` }),
+          dom("button", { type: "button", className: "btn btn-primary btn-sm", text: "Retry", on: { click: reset } })
+        ])
+      );
+    }
+
+    const list = dom("div", { className: "question-list" });
+    ARCH_SCENARIOS.forEach((sc, idx) => {
+      const picked = rt.answers[sc.id];
+      const isAnswered = Boolean(picked);
+      const isCorrect = picked === sc.answer;
+
+      const makeBtn = (choice, label) => {
+        let cls = "choice-btn";
+        let prefix = "";
+        if (isAnswered) {
+          if (sc.answer === choice) {
+            cls += " is-correct";
+            prefix = "✓ ";
+          } else if (picked === choice) {
+            cls += " is-wrong";
+            prefix = "✕ ";
+          }
+        }
+        return dom(
+          "button",
+          {
+            type: "button",
+            className: cls,
+            disabled: isAnswered,
+            on: {
+              click: () => {
+                if (rt.answers[sc.id]) return;
+                rt.answers[sc.id] = choice;
+                if (Object.keys(rt.answers).length === ARCH_SCENARIOS.length && !rt.saved) {
+                  let right = 0;
+                  ARCH_SCENARIOS.forEach((item) => {
+                    if (rt.answers[item.id] === item.answer) right++;
+                  });
+                  rt.saved = true;
+                  recordActivityScore("architecture", (right / ARCH_SCENARIOS.length) * 100);
+                } else {
+                  saveRuntime();
+                }
+                renderArchitectureActivity(container);
+              }
+            }
+          },
+          [dom("strong", { text: `${prefix}${label}` })]
+        );
+      };
+
+      const children = [
+        dom("div", { className: "question-meta" }, [
+          dom("span", { className: "pill", text: `Scenario ${idx + 1}` }),
+          isAnswered
+            ? dom("span", {
+                className: `pill ${isCorrect ? "pill-success" : "pill-danger"}`,
+                text: isCorrect ? "✓ Optimal Choice" : "✕ Suboptimal"
+              })
+            : null
+        ]),
+        dom("p", { className: "question-title", text: sc.title }),
+        dom("p", { className: "scenario-desc", text: sc.scenario }),
+        dom("div", { className: "options-grid" }, [
+          makeBtn("monolith", "Monolith"),
+          makeBtn("microservices", "Microservices")
+        ])
+      ];
+
+      if (isAnswered) {
+        children.push(
+          dom("div", { className: `feedback-box ${isCorrect ? "correct" : "wrong"}` }, [
+            dom("strong", { text: `${isCorrect ? "✓ " : "✕ "}Recommended: ${sc.answer === "monolith" ? "Monolith" : "Microservices"}. ` }),
+            sc.reason
+          ])
+        );
+      }
+
+      list.appendChild(dom("div", { className: "question-card" }, children));
+    });
+    container.appendChild(list);
   }
 
-  // --------------------------------------------------------------------------
-  // ACTIVITY 3: DRAG-AND-DROP MATCHING (WITH KEYBOARD/CLICK SUPPORT)
-  // --------------------------------------------------------------------------
+  // 3. Drag-and-Drop Matching
   function renderMatchingActivity(container) {
+    clearNode(container);
     const rt = appState.runtime.matching;
     const placedValues = Object.values(rt.placements);
     const placedCount = placedValues.length;
@@ -1686,596 +2827,207 @@
     }
     const pct = Math.round((correctCount / MATCHING_ITEMS.length) * 100);
 
-    container.innerHTML = `
-      <div class="activity-header">
-        <div>
-          <h2>3. Drag-and-Drop Term Matching</h2>
-          <p>Drag each term chip onto its matching definition—or click/select a term and click a definition slot (keyboard &amp; mobile friendly).</p>
-        </div>
-        <div class="activity-controls">
-          <span class="pill pill-accent">Placed: ${placedCount} / ${MATCHING_ITEMS.length}</span>
-          <button
-            type="button"
-            class="btn btn-primary btn-sm"
-            id="match-check-btn"
-            ${!allPlaced || rt.checked ? "disabled" : ""}
-          >
-            Check Matches
-          </button>
-          <button type="button" class="btn btn-outline btn-sm" id="match-retry-btn">
-            Reset / Shuffle
-          </button>
-        </div>
-      </div>
-
-      ${
-        rt.checked
-          ? `<div class="score-banner">
-              <strong>Matching Result: ${correctCount} / ${MATCHING_ITEMS.length} (${pct}%)</strong>
-              <button type="button" class="btn btn-primary btn-sm" id="match-retry-banner-btn">Try Again</button>
-            </div>`
-          : ""
-      }
-
-      <div class="matching-layout">
-        <div class="term-bank">
-          <h3>Term Bank</h3>
-          <p class="muted" style="margin:0; font-size:0.84rem;">
-            ${rt.selectedTerm ? "Now click a slot on the right to place the selected term." : "Drag a term or click to select."}
-          </p>
-          <div class="term-list">
-            ${rt.shuffledTerms
-              .map((item) => {
-                const isUsed = placedValues.includes(item.id);
-                const isSelected = rt.selectedTerm === item.id;
-                return `
-                  <button
-                    type="button"
-                    class="term-chip ${isUsed ? "used" : ""} ${isSelected ? "selected" : ""}"
-                    draggable="${rt.checked ? "false" : "true"}"
-                    data-term-chip="${item.id}"
-                    ${rt.checked ? "disabled" : ""}
-                    aria-pressed="${isSelected ? "true" : "false"}"
-                  >
-                    <span>${escapeHtml(item.term)}</span>
-                    <span aria-hidden="true">${isUsed ? "✓" : "⠿"}</span>
-                  </button>
-                `;
-              })
-              .join("")}
-          </div>
-        </div>
-
-        <div class="drop-list">
-          ${MATCHING_ITEMS.map((defItem) => {
-            const placedId = rt.placements[defItem.id];
-            const placedObj = MATCHING_ITEMS.find((t) => t.id === placedId);
-            const isCorrect = rt.checked && placedId === defItem.id;
-            const isWrong = rt.checked && placedId !== defItem.id;
-
-            return `
-              <div class="match-row ${isCorrect ? "correct" : ""} ${isWrong ? "wrong" : ""}">
-                <div>
-                  <p style="margin:0; font-size:0.93rem;">${escapeHtml(defItem.definition)}</p>
-                  ${
-                    isWrong
-                      ? `<p style="margin:0.35rem 0 0; font-size:0.82rem; color: var(--danger); font-weight:600;">
-                          Correct term: ${escapeHtml(defItem.term)}
-                        </p>`
-                      : ""
-                  }
-                </div>
-                <div
-                  class="drop-zone ${placedObj ? "filled" : ""}"
-                  role="button"
-                  tabindex="0"
-                  data-drop-def="${defItem.id}"
-                  aria-label="Drop slot for definition: ${escapeHtml(defItem.definition)}${placedObj ? `. Currently placed: ${escapeHtml(placedObj.term)}` : ". Empty"}"
-                >
-                  <span>${placedObj ? escapeHtml(placedObj.term) : "Drop or click here"}</span>
-                  ${
-                    placedObj && !rt.checked
-                      ? `<button type="button" class="clear-chip-btn" data-clear-def="${defItem.id}" aria-label="Remove ${escapeHtml(placedObj.term)}">×</button>`
-                      : ""
-                  }
-                </div>
-              </div>
-            `;
-          }).join("")}
-        </div>
-      </div>
-    `;
-
-    function assignTermToDef(termId, defId) {
-      if (rt.checked || !termId) return;
-      // Remove term from any previous slot so each term is placed once
-      Object.keys(rt.placements).forEach((k) => {
-        if (rt.placements[k] === termId) {
-          delete rt.placements[k];
-        }
-      });
-      rt.placements[defId] = termId;
-      rt.selectedTerm = null;
-      renderMatchingActivity(container);
-    }
-
-    container.querySelectorAll("[data-term-chip]").forEach((chip) => {
-      const termId = chip.getAttribute("data-term-chip");
-      chip.addEventListener("click", () => {
-        if (rt.checked) return;
-        rt.selectedTerm = rt.selectedTerm === termId ? null : termId;
-        renderMatchingActivity(container);
-      });
-      chip.addEventListener("dragstart", (e) => {
-        if (rt.checked) return;
-        e.dataTransfer.setData("text/plain", termId);
-        e.dataTransfer.effectAllowed = "move";
-      });
-    });
-
-    container.querySelectorAll("[data-drop-def]").forEach((zone) => {
-      const defId = zone.getAttribute("data-drop-def");
-
-      zone.addEventListener("dragover", (e) => {
-        if (rt.checked) return;
-        e.preventDefault();
-        zone.classList.add("drag-over");
-      });
-
-      zone.addEventListener("dragleave", () => {
-        zone.classList.remove("drag-over");
-      });
-
-      zone.addEventListener("drop", (e) => {
-        e.preventDefault();
-        zone.classList.remove("drag-over");
-        const termId = e.dataTransfer.getData("text/plain");
-        if (termId) assignTermToDef(termId, defId);
-      });
-
-      zone.addEventListener("click", () => {
-        if (rt.checked) return;
-        if (rt.selectedTerm) {
-          assignTermToDef(rt.selectedTerm, defId);
-        }
-      });
-
-      zone.addEventListener("keydown", (e) => {
-        if (e.key === "Enter" || e.key === " ") {
-          e.preventDefault();
-          if (rt.selectedTerm && !rt.checked) {
-            assignTermToDef(rt.selectedTerm, defId);
-          }
-        }
-      });
-    });
-
-    container.querySelectorAll("[data-clear-def]").forEach((btn) => {
-      btn.addEventListener("click", (e) => {
-        e.stopPropagation();
-        if (rt.checked) return;
-        const defId = btn.getAttribute("data-clear-def");
-        delete rt.placements[defId];
-        renderMatchingActivity(container);
-      });
-    });
-
-    const checkBtn = document.getElementById("match-check-btn");
-    if (checkBtn) {
-      checkBtn.addEventListener("click", () => {
-        if (!allPlaced || rt.checked) return;
-        rt.checked = true;
-        if (!rt.saved) {
-          let right = 0;
-          MATCHING_ITEMS.forEach((item) => {
-            if (rt.placements[item.id] === item.id) right++;
-          });
-          rt.saved = true;
-          recordActivityScore("matching", (right / MATCHING_ITEMS.length) * 100);
-        }
-        renderMatchingActivity(container);
-      });
-    }
-
     const reset = () => {
       appState.runtime.matching = {
-        shuffledTerms: shuffleArray(MATCHING_ITEMS),
+        termOrder: shuffleArray(MATCHING_ITEMS.map((m) => m.id)),
         placements: {},
         selectedTerm: null,
         checked: false,
         saved: false
       };
+      saveRuntime();
       renderMatchingActivity(container);
     };
-    const r1 = document.getElementById("match-retry-btn");
-    const r2 = document.getElementById("match-retry-banner-btn");
-    if (r1) r1.addEventListener("click", reset);
-    if (r2) r2.addEventListener("click", reset);
-  }
 
-  // --------------------------------------------------------------------------
-  // ACTIVITY 4: SERVICE DISCOVERY SIMULATOR
-  // --------------------------------------------------------------------------
-  function renderDiscoveryActivity(container) {
-    const rt = appState.runtime.discovery;
-    const isClientMode = rt.mode === "client";
-    const answeredCount = Object.keys(rt.answers).length;
-    let correctCount = 0;
-    DISCOVERY_QUESTIONS.forEach((q, idx) => {
-      if (rt.answers[idx] === q.correctIndex) correctCount++;
-    });
-    const allDone = answeredCount === DISCOVERY_QUESTIONS.length;
-    const pct = Math.round((correctCount / DISCOVERY_QUESTIONS.length) * 100);
-
-    const upCount = rt.instances.filter((i) => i.status === "UP").length;
-    const crashedCount = rt.instances.filter((i) => i.status === "CRASHED").length;
-
-    container.innerHTML = `
-      <div class="activity-header">
-        <div>
-          <h2>4. Service Discovery Simulator</h2>
-          <p>Experiment with registering, crashing, and looking up live instances, compare Client-Side vs. Server-Side discovery, then answer the 4 verification checks.</p>
-        </div>
-        <div class="activity-controls">
-          <span class="pill pill-accent">Checks: ${answeredCount} / ${DISCOVERY_QUESTIONS.length}</span>
-          <button type="button" class="btn btn-outline btn-sm" id="sim-reset-btn">Reset Simulator &amp; Checks</button>
-        </div>
-      </div>
-
-      <!-- Simulator Controls -->
-      <div class="sim-toolbar">
-        <div class="mode-toggle" role="group" aria-label="Discovery pattern mode">
-          <button type="button" class="mode-btn ${isClientMode ? "active" : ""}" data-sim-mode="client">
-            Client-Side Discovery
-          </button>
-          <button type="button" class="mode-btn ${!isClientMode ? "active" : ""}" data-sim-mode="server">
-            Server-Side Discovery
-          </button>
-        </div>
-
-        <div class="activity-controls">
-          <button type="button" class="btn btn-secondary btn-sm" id="sim-register-btn">+ Register Instance</button>
-          <button type="button" class="btn btn-primary btn-sm" id="sim-lookup-btn">Send Lookup &amp; Request</button>
-          <button type="button" class="btn btn-outline btn-sm" id="sim-evict-btn" ${crashedCount === 0 ? "disabled" : ""}>
-            Run Heartbeat Sweep (${crashedCount})
-          </button>
-        </div>
-      </div>
-
-      <!-- Visual Flow + Live Registry -->
-      <div class="sim-stage">
-        <div class="sim-diagram">
-          <h3>Live Request Path (${isClientMode ? "Client-Side" : "Server-Side"})</h3>
-          <div class="sim-flow-nodes">
-            <div class="sim-node ${rt.lastTrace.activeNode === "client" ? "highlight" : ""}">
-              <span>1. Caller / Client Service</span>
-              <span class="pill">${isClientMode ? "Queries Registry" : "Calls Gateway"}</span>
-            </div>
-            <div class="sim-arrow">↓</div>
-            ${
-              isClientMode
-                ? `
-                  <div class="sim-node ${rt.lastTrace.activeNode === "registry" ? "highlight" : ""}">
-                    <span>2. Service Registry</span>
-                    <span class="pill">${rt.instances.length} listed</span>
-                  </div>
-                  <div class="sim-arrow">↓ Client picks instance directly</div>
-                `
-                : `
-                  <div class="sim-node ${rt.lastTrace.activeNode === "lb" ? "highlight" : ""}">
-                    <span>2. Load Balancer / API Gateway</span>
-                    <span class="pill">Queries Registry</span>
-                  </div>
-                  <div class="sim-arrow">↓ LB routes to target</div>
-                `
-            }
-            <div class="sim-node ${rt.lastTrace.activeNode === "instance" ? "highlight" : ""}">
-              <span>3. Target <code>order-service</code> Instance</span>
-              <span class="pill ${upCount > 0 ? "pill-success" : "pill-danger"}">${upCount} UP</span>
-            </div>
-          </div>
-          <p style="margin:0.35rem 0 0; font-size:0.84rem; color:#bae6fd;">
-            <strong>Last trace:</strong> ${escapeHtml(rt.lastTrace.message)}
-          </p>
-        </div>
-
-        <div class="sim-registry-panel">
-          <h3>Service Registry Table (<code>order-service</code>)</h3>
-          <div class="instance-list">
-            ${
-              rt.instances.length === 0
-                ? `<p class="muted" style="margin:0.5rem 0;">Registry is empty! Click "+ Register Instance" to bring a service online.</p>`
-                : rt.instances
-                    .map(
-                      (inst) => `
-                  <div class="instance-row ${inst.status === "CRASHED" ? "crashed" : ""}">
-                    <div>
-                      <strong>${escapeHtml(inst.name)}</strong>
-                      <span class="muted"> (${escapeHtml(inst.address)})</span>
-                    </div>
-                    <div class="activity-controls">
-                      <span class="pill ${inst.status === "UP" ? "pill-success" : "pill-danger"}">
-                        ${inst.status === "UP" ? "UP (Heartbeat OK)" : "CRASHED (Stale!)"}
-                      </span>
-                      ${
-                        inst.status === "UP"
-                          ? `<button type="button" class="btn btn-outline btn-sm" data-crash-inst="${inst.id}">Crash</button>`
-                          : ""
-                      }
-                      <button type="button" class="btn btn-ghost btn-sm" data-dereg-inst="${inst.id}">Deregister</button>
-                    </div>
-                  </div>
-                `
-                    )
-                    .join("")
-            }
-          </div>
-        </div>
-      </div>
-
-      <!-- Event Log -->
-      <div class="sim-log" aria-label="Simulator event log">
-        ${rt.logs.map((line) => `<div class="sim-log-line">${escapeHtml(line)}</div>`).join("")}
-      </div>
-
-      <!-- Client-Side vs Server-Side Comparison -->
-      <div class="compare-grid">
-        <div class="compare-box">
-          <h4>Client-Side Discovery</h4>
-          <p style="margin:0;">
-            The caller queries the Service Registry, caches the instance list, and runs load-balancing (e.g., round-robin) in-process.
-            <strong>Pro:</strong> Fewer network hops. <strong>Con:</strong> Every client language needs discovery/retry libraries.
-          </p>
-        </div>
-        <div class="compare-box">
-          <h4>Server-Side Discovery</h4>
-          <p style="margin:0;">
-            The caller sends requests to a static Load Balancer/Gateway address, which queries the Registry and forwards the call.
-            <strong>Pro:</strong> Language-agnostic clients. <strong>Con:</strong> Extra network hop through the load balancer.
-          </p>
-        </div>
-      </div>
-
-      <!-- Verification Checks -->
-      ${
-        allDone
-          ? `<div class="score-banner">
-              <strong>Simulator Checks Complete! Score: ${correctCount} / ${DISCOVERY_QUESTIONS.length} (${pct}%)</strong>
-              <button type="button" class="btn btn-primary btn-sm" id="sim-retry-banner-btn">Retry Checks</button>
-            </div>`
-          : ""
-      }
-
-      <div class="question-list">
-        ${DISCOVERY_QUESTIONS.map((q, qIdx) => {
-          const picked = rt.answers[qIdx];
-          const isAnswered = typeof picked === "number";
-          const isCorrect = picked === q.correctIndex;
-          return `
-            <div class="question-card">
-              <div class="question-meta">
-                <span class="pill">Check ${qIdx + 1} of ${DISCOVERY_QUESTIONS.length}</span>
-              </div>
-              <p class="question-title">${escapeHtml(q.question)}</p>
-              <div class="options-stack">
-                ${q.options
-                  .map((opt, oIdx) => {
-                    let cls = "choice-btn";
-                    if (isAnswered) {
-                      if (oIdx === q.correctIndex) cls += " is-correct";
-                      else if (oIdx === picked) cls += " is-wrong";
-                    }
-                    return `
-                      <button
-                        type="button"
-                        class="${cls}"
-                        data-sim-q="${qIdx}"
-                        data-sim-opt="${oIdx}"
-                        ${isAnswered ? "disabled" : ""}
-                      >
-                        <strong>${String.fromCharCode(65 + oIdx)}.</strong>
-                        <span>${escapeHtml(opt)}</span>
-                      </button>
-                    `;
-                  })
-                  .join("")}
-              </div>
-              ${
-                isAnswered
-                  ? `<div class="feedback-box ${isCorrect ? "correct" : "wrong"}">
-                      <strong>${isCorrect ? "Correct!" : "Review the simulator above:"}</strong> ${escapeHtml(q.explanation)}
-                    </div>`
-                  : ""
-              }
-            </div>
-          `;
-        }).join("")}
-      </div>
-    `;
-
-    function addLog(msg) {
-      rt.logs.unshift(msg);
-      if (rt.logs.length > 14) rt.logs.pop();
-    }
-
-    container.querySelectorAll("[data-sim-mode]").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        const mode = btn.getAttribute("data-sim-mode");
-        if (rt.mode !== mode) {
-          rt.mode = mode;
-          rt.observed.switched = true;
-          addLog(`[Config] Switched to ${mode === "client" ? "Client-Side" : "Server-Side"} Discovery.`);
-          rt.lastTrace = {
-            activeNode: mode === "client" ? "registry" : "lb",
-            message: `Switched to ${mode === "client" ? "Client-Side" : "Server-Side"} Discovery mode.`
-          };
-          renderDiscoveryActivity(container);
-        }
+    const assignTermToDef = (termId, defId) => {
+      if (rt.checked || !termId) return;
+      Object.keys(rt.placements).forEach((k) => {
+        if (rt.placements[k] === termId) delete rt.placements[k];
       });
-    });
-
-    const regBtn = document.getElementById("sim-register-btn");
-    if (regBtn) {
-      regBtn.addEventListener("click", () => {
-        const num = rt.nextNum++;
-        const inst = {
-          id: "inst-" + num,
-          name: "order-service-" + num,
-          address: `10.0.1.${10 + num}:8080`,
-          status: "UP"
-        };
-        rt.instances.push(inst);
-        rt.observed.registered = true;
-        addLog(`[Registry] Registered ${inst.name} at ${inst.address} (Status: UP).`);
-        rt.lastTrace = { activeNode: "registry", message: `Registered ${inst.name} (${inst.address}).` };
-        renderDiscoveryActivity(container);
-      });
-    }
-
-    container.querySelectorAll("[data-crash-inst]").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        const id = btn.getAttribute("data-crash-inst");
-        const inst = rt.instances.find((i) => i.id === id);
-        if (inst && inst.status === "UP") {
-          inst.status = "CRASHED";
-          rt.observed.crashed = true;
-          addLog(`[Chaos] ${inst.name} crashed without deregistering! Stale entry remains until heartbeat sweep.`);
-          rt.lastTrace = {
-            activeNode: "instance",
-            message: `${inst.name} crashed! Registry still lists it until heartbeat TTL expires.`
-          };
-          renderDiscoveryActivity(container);
-        }
-      });
-    });
-
-    container.querySelectorAll("[data-dereg-inst]").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        const id = btn.getAttribute("data-dereg-inst");
-        const inst = rt.instances.find((i) => i.id === id);
-        rt.instances = rt.instances.filter((i) => i.id !== id);
-        if (inst) {
-          addLog(`[Registry] Gracefully deregistered ${inst.name} (${inst.address}).`);
-          rt.lastTrace = { activeNode: "registry", message: `Deregistered ${inst.name} cleanly.` };
-        }
-        renderDiscoveryActivity(container);
-      });
-    });
-
-    const evictBtn = document.getElementById("sim-evict-btn");
-    if (evictBtn) {
-      evictBtn.addEventListener("click", () => {
-        const crashed = rt.instances.filter((i) => i.status === "CRASHED");
-        rt.instances = rt.instances.filter((i) => i.status !== "CRASHED");
-        if (crashed.length > 0) {
-          addLog(`[Registry] Heartbeat TTL expired — evicted ${crashed.map((c) => c.name).join(", ")}.`);
-          rt.lastTrace = {
-            activeNode: "registry",
-            message: `Heartbeat sweep removed ${crashed.length} crashed instance(s).`
-          };
-        }
-        renderDiscoveryActivity(container);
-      });
-    }
-
-    const lookupBtn = document.getElementById("sim-lookup-btn");
-    if (lookupBtn) {
-      lookupBtn.addEventListener("click", () => {
-        rt.observed.lookup = true;
-        const actor = rt.mode === "client" ? "Client" : "LoadBalancer";
-        if (rt.instances.length === 0) {
-          addLog(`[${actor}] Lookup "order-service" -> 0 instances! Returning 503 Service Unavailable.`);
-          rt.lastTrace = {
-            activeNode: rt.mode === "client" ? "registry" : "lb",
-            message: "503 Service Unavailable — no instances registered."
-          };
-          renderDiscoveryActivity(container);
-          return;
-        }
-
-        const idx = rt.rrIndex % rt.instances.length;
-        rt.rrIndex += 1;
-        const chosen = rt.instances[idx];
-
-        if (chosen.status === "UP") {
-          addLog(`[${actor}] Lookup -> routed to ${chosen.name} (${chosen.address}) -> 200 OK.`);
-          rt.lastTrace = {
-            activeNode: "instance",
-            message: `${actor} routed request to ${chosen.name} (${chosen.address}) -> 200 OK.`
-          };
-        } else {
-          const fallback = rt.instances.find((i) => i.status === "UP");
-          if (fallback) {
-            addLog(
-              `[${actor}] Hit stale ${chosen.name} (connection refused) -> retried ${fallback.name} (${fallback.address}) -> 200 OK!`
-            );
-            rt.lastTrace = {
-              activeNode: "instance",
-              message: `Hit crashed ${chosen.name}, automatically failed over to ${fallback.name} -> 200 OK.`
-            };
-          } else {
-            addLog(`[${actor}] Hit crashed ${chosen.name} and no UP fallback exists -> 503 Service Unavailable!`);
-            rt.lastTrace = {
-              activeNode: "instance",
-              message: "All registered instances are crashed -> 503 Service Unavailable."
-            };
-          }
-        }
-        renderDiscoveryActivity(container);
-      });
-    }
-
-    container.querySelectorAll("[data-sim-q]").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        const qIdx = Number(btn.getAttribute("data-sim-q"));
-        const oIdx = Number(btn.getAttribute("data-sim-opt"));
-        if (typeof rt.answers[qIdx] === "number") return;
-        rt.answers[qIdx] = oIdx;
-
-        if (Object.keys(rt.answers).length === DISCOVERY_QUESTIONS.length && !rt.saved) {
-          let right = 0;
-          DISCOVERY_QUESTIONS.forEach((item, i) => {
-            if (rt.answers[i] === item.correctIndex) right++;
-          });
-          rt.saved = true;
-          recordActivityScore("discovery", (right / DISCOVERY_QUESTIONS.length) * 100);
-        }
-        renderDiscoveryActivity(container);
-      });
-    });
-
-    const resetAll = () => {
-      appState.runtime.discovery = {
-        mode: "client",
-        instances: [
-          { id: "inst-1", name: "order-service-1", address: "10.0.1.11:8080", status: "UP" },
-          { id: "inst-2", name: "order-service-2", address: "10.0.1.12:8080", status: "UP" }
-        ],
-        nextNum: 3,
-        rrIndex: 0,
-        lastTrace: {
-          activeNode: "idle",
-          message: "Simulator reset. Ready for lookup."
-        },
-        logs: [
-          "[Registry] Reset to order-service-1 (10.0.1.11:8080) and order-service-2 (10.0.1.12:8080)."
-        ],
-        observed: { registered: false, crashed: false, lookup: false, switched: false },
-        answers: {},
-        saved: false
-      };
-      renderDiscoveryActivity(container);
+      rt.placements[defId] = termId;
+      rt.selectedTerm = null;
+      saveRuntime();
+      renderMatchingActivity(container);
     };
-    const r1 = document.getElementById("sim-reset-btn");
-    const r2 = document.getElementById("sim-retry-banner-btn");
-    if (r1) r1.addEventListener("click", resetAll);
-    if (r2) r2.addEventListener("click", resetAll);
+
+    container.appendChild(
+      dom("div", { className: "activity-header" }, [
+        dom("div", null, [
+          dom("h2", { text: "3. Drag-and-Drop Term Matching" }),
+          dom("p", {
+            text: "Drag each term onto its definition—or tap/Enter a term to select it, then tap/Enter a definition slot."
+          })
+        ]),
+        dom("div", { className: "activity-controls" }, [
+          dom("span", { className: "pill pill-accent", text: `Placed: ${placedCount} / ${MATCHING_ITEMS.length}` }),
+          dom("button", {
+            type: "button",
+            className: "btn btn-primary btn-sm",
+            disabled: !allPlaced || rt.checked,
+            text: "Check Matches",
+            on: {
+              click: () => {
+                if (!allPlaced || rt.checked) return;
+                rt.checked = true;
+                if (!rt.saved) {
+                  let right = 0;
+                  MATCHING_ITEMS.forEach((item) => {
+                    if (rt.placements[item.id] === item.id) right++;
+                  });
+                  rt.saved = true;
+                  recordActivityScore("matching", (right / MATCHING_ITEMS.length) * 100);
+                } else {
+                  saveRuntime();
+                }
+                renderMatchingActivity(container);
+              }
+            }
+          }),
+          dom("button", { type: "button", className: "btn btn-outline btn-sm", text: "Reset / Shuffle", on: { click: reset } })
+        ])
+      ])
+    );
+
+    if (rt.checked) {
+      container.appendChild(
+        dom("div", { className: "score-banner" }, [
+          dom("strong", { text: `Matching Result: ${correctCount} / ${MATCHING_ITEMS.length} (${pct}%)` }),
+          dom("button", { type: "button", className: "btn btn-primary btn-sm", text: "Try Again", on: { click: reset } })
+        ])
+      );
+    }
+
+    const termList = dom("div", { className: "term-list" });
+    rt.termOrder.forEach((termId) => {
+      const item = MATCHING_ITEMS.find((m) => m.id === termId);
+      if (!item) return;
+      const isUsed = placedValues.includes(item.id);
+      const isSelected = rt.selectedTerm === item.id;
+
+      termList.appendChild(
+        dom(
+          "button",
+          {
+            type: "button",
+            className: `term-chip ${isUsed ? "used" : ""} ${isSelected ? "selected" : ""}`,
+            draggable: !rt.checked,
+            disabled: rt.checked,
+            attrs: { "aria-pressed": isSelected ? "true" : "false" },
+            on: {
+              click: () => {
+                if (rt.checked) return;
+                rt.selectedTerm = rt.selectedTerm === item.id ? null : item.id;
+                saveRuntime();
+                renderMatchingActivity(container);
+              },
+              dragstart: (e) => {
+                if (rt.checked) return;
+                e.dataTransfer.setData("text/plain", item.id);
+                e.dataTransfer.effectAllowed = "move";
+              }
+            }
+          },
+          [
+            dom("span", { text: item.term }),
+            dom("span", { text: isUsed ? "✓" : "⠿", attrs: { "aria-hidden": "true" } })
+          ]
+        )
+      );
+    });
+
+    const dropList = dom("div", { className: "drop-list" });
+    MATCHING_ITEMS.forEach((defItem) => {
+      const placedId = rt.placements[defItem.id];
+      const placedObj = MATCHING_ITEMS.find((t) => t.id === placedId);
+      const isCorrect = rt.checked && placedId === defItem.id;
+      const isWrong = rt.checked && placedId !== defItem.id;
+
+      const zone = dom(
+        "div",
+        {
+          className: `drop-zone ${placedObj ? "filled" : ""}`,
+          role: "button",
+          tabIndex: 0,
+          attrs: {
+            "aria-label": `Drop slot for: ${defItem.definition}${placedObj ? `. Placed: ${placedObj.term}` : ". Empty"}`
+          },
+          on: {
+            dragover: (e) => {
+              if (rt.checked) return;
+              e.preventDefault();
+              zone.classList.add("drag-over");
+            },
+            dragleave: () => zone.classList.remove("drag-over"),
+            drop: (e) => {
+              e.preventDefault();
+              zone.classList.remove("drag-over");
+              const tid = e.dataTransfer.getData("text/plain");
+              if (tid) assignTermToDef(tid, defItem.id);
+            },
+            click: () => {
+              if (!rt.checked && rt.selectedTerm) assignTermToDef(rt.selectedTerm, defItem.id);
+            },
+            keydown: (e) => {
+              if ((e.key === "Enter" || e.key === " ") && !rt.checked && rt.selectedTerm) {
+                e.preventDefault();
+                assignTermToDef(rt.selectedTerm, defItem.id);
+              }
+            }
+          }
+        },
+        [
+          dom("span", {
+            text: placedObj ? `${rt.checked ? (isCorrect ? "✓ " : "✕ ") : ""}${placedObj.term}` : "Drop or tap here"
+          }),
+          placedObj && !rt.checked
+            ? dom("button", {
+                type: "button",
+                className: "clear-chip-btn",
+                text: "×",
+                attrs: { "aria-label": `Remove ${placedObj.term}` },
+                on: {
+                  click: (e) => {
+                    e.stopPropagation();
+                    if (rt.checked) return;
+                    delete rt.placements[defItem.id];
+                    saveRuntime();
+                    renderMatchingActivity(container);
+                  }
+                }
+              })
+            : null
+        ]
+      );
+
+      dropList.appendChild(
+        dom("div", { className: `match-row ${isCorrect ? "correct" : ""} ${isWrong ? "wrong" : ""}` }, [
+          dom("div", null, [
+            dom("p", { className: "match-def-text", text: defItem.definition }),
+            isWrong ? dom("p", { className: "match-correction", text: `✕ Correct term: ${defItem.term}` }) : null
+          ]),
+          zone
+        ])
+      );
+    });
+
+    container.appendChild(
+      dom("div", { className: "matching-layout" }, [
+        dom("div", { className: "term-bank" }, [
+          dom("h3", { text: "Term Bank" }),
+          dom("p", {
+            className: "muted match-hint",
+            text: rt.selectedTerm ? "Now tap or press Enter on a slot on the right." : "Drag a term or tap/Enter to select."
+          }),
+          termList
+        ]),
+        dropList
+      ])
+    );
   }
 
-  // --------------------------------------------------------------------------
-  // ACTIVITY 5: COMMUNICATION PICKER
-  // --------------------------------------------------------------------------
+  // 4. Communication Picker
   function renderCommunicationActivity(container) {
+    clearNode(container);
     const rt = appState.runtime.communication;
     const answeredCount = Object.keys(rt.answers).length;
     let correctCount = 0;
@@ -2285,110 +3037,116 @@
     const allDone = answeredCount === COMM_SCENARIOS.length;
     const pct = Math.round((correctCount / COMM_SCENARIOS.length) * 100);
 
-    container.innerHTML = `
-      <div class="activity-header">
-        <div>
-          <h2>5. Communication Picker (Sync vs. Async)</h2>
-          <p>For each system interaction, decide whether Synchronous (REST / gRPC) or Asynchronous (Message Queue / Event Bus) is the right fit.</p>
-        </div>
-        <div class="activity-controls">
-          <span class="pill pill-accent">Completed: ${answeredCount} / ${COMM_SCENARIOS.length}</span>
-          <button type="button" class="btn btn-outline btn-sm" id="comm-retry-btn">Retry</button>
-        </div>
-      </div>
-
-      ${
-        allDone
-          ? `<div class="score-banner">
-              <strong>Communication Picker Complete! Score: ${correctCount} / ${COMM_SCENARIOS.length} (${pct}%)</strong>
-              <button type="button" class="btn btn-primary btn-sm" id="comm-retry-banner-btn">Retry</button>
-            </div>`
-          : ""
-      }
-
-      <div class="question-list">
-        ${COMM_SCENARIOS.map((sc, idx) => {
-          const picked = rt.answers[sc.id];
-          const isAnswered = Boolean(picked);
-          const isCorrect = picked === sc.answer;
-          return `
-            <div class="question-card">
-              <div class="question-meta">
-                <span class="pill">Interaction ${idx + 1}</span>
-                ${
-                  isAnswered
-                    ? `<span class="pill ${isCorrect ? "pill-success" : "pill-danger"}">${isCorrect ? "Correct" : "Try Another Approach"}</span>`
-                    : ""
-                }
-              </div>
-              <p class="question-title">${escapeHtml(sc.situation)}</p>
-              <div class="options-grid">
-                <button
-                  type="button"
-                  class="choice-btn ${isAnswered && sc.answer === "sync" ? "is-correct" : ""} ${isAnswered && picked === "sync" && sc.answer !== "sync" ? "is-wrong" : ""}"
-                  data-comm-id="${sc.id}"
-                  data-comm-choice="sync"
-                  ${isAnswered ? "disabled" : ""}
-                >
-                  <strong>Synchronous (REST / gRPC)</strong>
-                </button>
-                <button
-                  type="button"
-                  class="choice-btn ${isAnswered && sc.answer === "async" ? "is-correct" : ""} ${isAnswered && picked === "async" && sc.answer !== "async" ? "is-wrong" : ""}"
-                  data-comm-id="${sc.id}"
-                  data-comm-choice="async"
-                  ${isAnswered ? "disabled" : ""}
-                >
-                  <strong>Asynchronous (Message Queue / Event)</strong>
-                </button>
-              </div>
-              ${
-                isAnswered
-                  ? `<div class="feedback-box ${isCorrect ? "correct" : "wrong"}">
-                      <strong>${isCorrect ? "Great call!" : "Better choice: " + (sc.answer === "sync" ? "Synchronous" : "Asynchronous") + "."}</strong>
-                      ${escapeHtml(sc.feedback)}
-                    </div>`
-                  : ""
-              }
-            </div>
-          `;
-        }).join("")}
-      </div>
-    `;
-
-    container.querySelectorAll("[data-comm-id]").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        const id = btn.getAttribute("data-comm-id");
-        const choice = btn.getAttribute("data-comm-choice");
-        if (rt.answers[id]) return;
-        rt.answers[id] = choice;
-
-        if (Object.keys(rt.answers).length === COMM_SCENARIOS.length && !rt.saved) {
-          let right = 0;
-          COMM_SCENARIOS.forEach((item) => {
-            if (rt.answers[item.id] === item.answer) right++;
-          });
-          rt.saved = true;
-          recordActivityScore("communication", (right / COMM_SCENARIOS.length) * 100);
-        }
-        renderCommunicationActivity(container);
-      });
-    });
-
     const reset = () => {
       appState.runtime.communication = { answers: {}, saved: false };
+      saveRuntime();
       renderCommunicationActivity(container);
     };
-    const r1 = document.getElementById("comm-retry-btn");
-    const r2 = document.getElementById("comm-retry-banner-btn");
-    if (r1) r1.addEventListener("click", reset);
-    if (r2) r2.addEventListener("click", reset);
+
+    container.appendChild(
+      dom("div", { className: "activity-header" }, [
+        dom("div", null, [
+          dom("h2", { text: "4. Communication Picker (Sync vs. Async)" }),
+          dom("p", {
+            text: "For each system interaction, decide whether Synchronous (REST / gRPC) or Asynchronous (Message Queue / Event Bus) fits best."
+          })
+        ]),
+        dom("div", { className: "activity-controls" }, [
+          dom("span", { className: "pill pill-accent", text: `Completed: ${answeredCount} / ${COMM_SCENARIOS.length}` }),
+          dom("button", { type: "button", className: "btn btn-outline btn-sm", text: "Retry", on: { click: reset } })
+        ])
+      ])
+    );
+
+    if (allDone) {
+      container.appendChild(
+        dom("div", { className: "score-banner" }, [
+          dom("strong", { text: `✓ Communication Picker Complete! Score: ${correctCount} / ${COMM_SCENARIOS.length} (${pct}%)` }),
+          dom("button", { type: "button", className: "btn btn-primary btn-sm", text: "Retry", on: { click: reset } })
+        ])
+      );
+    }
+
+    const list = dom("div", { className: "question-list" });
+    COMM_SCENARIOS.forEach((sc, idx) => {
+      const picked = rt.answers[sc.id];
+      const isAnswered = Boolean(picked);
+      const isCorrect = picked === sc.answer;
+
+      const makeBtn = (choice, label) => {
+        let cls = "choice-btn";
+        let prefix = "";
+        if (isAnswered) {
+          if (sc.answer === choice) {
+            cls += " is-correct";
+            prefix = "✓ ";
+          } else if (picked === choice) {
+            cls += " is-wrong";
+            prefix = "✕ ";
+          }
+        }
+        return dom(
+          "button",
+          {
+            type: "button",
+            className: cls,
+            disabled: isAnswered,
+            on: {
+              click: () => {
+                if (rt.answers[sc.id]) return;
+                rt.answers[sc.id] = choice;
+                if (Object.keys(rt.answers).length === COMM_SCENARIOS.length && !rt.saved) {
+                  let right = 0;
+                  COMM_SCENARIOS.forEach((item) => {
+                    if (rt.answers[item.id] === item.answer) right++;
+                  });
+                  rt.saved = true;
+                  recordActivityScore("communication", (right / COMM_SCENARIOS.length) * 100);
+                } else {
+                  saveRuntime();
+                }
+                renderCommunicationActivity(container);
+              }
+            }
+          },
+          [dom("strong", { text: `${prefix}${label}` })]
+        );
+      };
+
+      const children = [
+        dom("div", { className: "question-meta" }, [
+          dom("span", { className: "pill", text: `Interaction ${idx + 1}` }),
+          isAnswered
+            ? dom("span", {
+                className: `pill ${isCorrect ? "pill-success" : "pill-danger"}`,
+                text: isCorrect ? "✓ Correct" : "✕ Try Another Approach"
+              })
+            : null
+        ]),
+        dom("p", { className: "question-title", text: sc.situation }),
+        dom("div", { className: "options-grid" }, [
+          makeBtn("sync", "Synchronous (REST / gRPC)"),
+          makeBtn("async", "Asynchronous (Message Queue / Event)")
+        ])
+      ];
+      if (isAnswered) {
+        children.push(
+          dom("div", { className: `feedback-box ${isCorrect ? "correct" : "wrong"}` }, [
+            dom("strong", {
+              text: `${isCorrect ? "✓ Great call! " : `✕ Better choice: ${sc.answer === "sync" ? "Synchronous" : "Asynchronous"}. `}Recommended: ${sc.technology}. `
+            }),
+            sc.feedback
+          ])
+        );
+      }
+      list.appendChild(dom("div", { className: "question-card" }, children));
+    });
+    container.appendChild(list);
   }
 
-  // --------------------------------------------------------------------------
-  // ACTIVITY 6: DISTRIBUTED CHALLENGES (CAP PICK TWO + FAILURE SCENARIOS)
-  // --------------------------------------------------------------------------
+  // 5. Distributed Challenges
   function renderDistributedActivity(container) {
+    clearNode(container);
     const rt = appState.runtime.distributed;
     const capTotal = CAP_SCENARIOS.length;
     const distTotal = DIST_SCENARIOS.length;
@@ -2402,8 +3160,7 @@
     CAP_SCENARIOS.forEach((c) => {
       if (rt.capChecked[c.id]) {
         const sel = (rt.capSelections[c.id] || []).slice().sort().join("");
-        const exp = c.expected.slice().sort().join("");
-        if (sel === exp) correctCount++;
+        if (sel === c.expected.slice().sort().join("")) correctCount++;
       }
     });
     DIST_SCENARIOS.forEach((d) => {
@@ -2419,130 +3176,7 @@
       P: "P — Partition Tolerance"
     };
 
-    container.innerHTML = `
-      <div class="activity-header">
-        <div>
-          <h2>6. Distributed Challenges &amp; CAP Theorem</h2>
-          <p>Part A: Pick Two (C, A, P) for each CAP scenario. Part B: Solve network failure and consistency problems.</p>
-        </div>
-        <div class="activity-controls">
-          <span class="pill pill-accent">Completed: ${completedCount} / ${totalItems}</span>
-          <button type="button" class="btn btn-outline btn-sm" id="dist-retry-btn">Retry Challenge</button>
-        </div>
-      </div>
-
-      ${
-        allDone
-          ? `<div class="score-banner">
-              <strong>Challenge Complete! Score: ${correctCount} / ${totalItems} (${pct}%)</strong>
-              <button type="button" class="btn btn-primary btn-sm" id="dist-retry-banner-btn">Retry</button>
-            </div>`
-          : ""
-      }
-
-      <div class="question-list">
-        ${CAP_SCENARIOS.map((cap, idx) => {
-          const sel = rt.capSelections[cap.id] || [];
-          const isChecked = Boolean(rt.capChecked[cap.id]);
-          const isCorrect =
-            isChecked && sel.slice().sort().join("") === cap.expected.slice().sort().join("");
-
-          return `
-            <div class="question-card">
-              <div class="question-meta">
-                <span class="pill">CAP Pick Two • ${idx + 1} of ${capTotal}</span>
-                <span class="muted" style="font-size:0.84rem;">Selected: ${sel.length} / 2</span>
-              </div>
-              <p class="question-title">${escapeHtml(cap.title)}</p>
-              <p style="margin:0 0 0.85rem; color: var(--text-muted);">${escapeHtml(cap.prompt)}</p>
-
-              <div class="cap-triad">
-                ${["C", "A", "P"]
-                  .map((letter) => {
-                    const active = sel.includes(letter);
-                    return `
-                      <button
-                        type="button"
-                        class="cap-btn ${active ? "active" : ""}"
-                        data-cap-id="${cap.id}"
-                        data-cap-letter="${letter}"
-                        aria-pressed="${active ? "true" : "false"}"
-                        ${isChecked ? "disabled" : ""}
-                      >
-                        ${capLabels[letter]}
-                      </button>
-                    `;
-                  })
-                  .join("")}
-              </div>
-
-              ${
-                !isChecked
-                  ? `<button
-                      type="button"
-                      class="btn btn-primary btn-sm"
-                      data-cap-submit="${cap.id}"
-                      ${sel.length !== 2 ? "disabled" : ""}
-                    >
-                      Check CAP Selection (${sel.length}/2)
-                    </button>`
-                  : `<div class="feedback-box ${isCorrect ? "correct" : "wrong"}">
-                      <strong>${isCorrect ? "Correct (" + cap.expected.join(" + ") + ")!" : "Expected: " + cap.expected.join(" + ") + "."}</strong>
-                      ${escapeHtml(cap.reason)}
-                    </div>`
-              }
-            </div>
-          `;
-        }).join("")}
-
-        ${DIST_SCENARIOS.map((sc, idx) => {
-          const picked = rt.distAnswers[sc.id];
-          const isAnswered = typeof picked === "number";
-          const isCorrect = picked === sc.correctIndex;
-          return `
-            <div class="question-card">
-              <div class="question-meta">
-                <span class="pill">Resilience &amp; Consistency • ${idx + 1} of ${distTotal}</span>
-              </div>
-              <p class="question-title">${escapeHtml(sc.title)}</p>
-              <p style="margin:0 0 0.85rem; color: var(--text-muted);">${escapeHtml(sc.prompt)}</p>
-              <div class="options-stack">
-                ${sc.options
-                  .map((opt, oIdx) => {
-                    let cls = "choice-btn";
-                    if (isAnswered) {
-                      if (oIdx === sc.correctIndex) cls += " is-correct";
-                      else if (oIdx === picked) cls += " is-wrong";
-                    }
-                    return `
-                      <button
-                        type="button"
-                        class="${cls}"
-                        data-dist-id="${sc.id}"
-                        data-dist-opt="${oIdx}"
-                        ${isAnswered ? "disabled" : ""}
-                      >
-                        <strong>${String.fromCharCode(65 + oIdx)}.</strong>
-                        <span>${escapeHtml(opt)}</span>
-                      </button>
-                    `;
-                  })
-                  .join("")}
-              </div>
-              ${
-                isAnswered
-                  ? `<div class="feedback-box ${isCorrect ? "correct" : "wrong"}">
-                      <strong>${isCorrect ? "Correct!" : "Not quite."}</strong> ${escapeHtml(sc.reason)}
-                    </div>`
-                  : ""
-              }
-            </div>
-          `;
-        }).join("")}
-      </div>
-    `;
-
-    function maybeSaveDistributedScore() {
+    const maybeSaveDistributedScore = () => {
       const doneCount = Object.keys(rt.capChecked).length + Object.keys(rt.distAnswers).length;
       if (doneCount === totalItems && !rt.saved) {
         let right = 0;
@@ -2555,47 +3189,10 @@
         });
         rt.saved = true;
         recordActivityScore("distributed", (right / totalItems) * 100);
+      } else {
+        saveRuntime();
       }
-    }
-
-    container.querySelectorAll("[data-cap-letter]").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        const capId = btn.getAttribute("data-cap-id");
-        const letter = btn.getAttribute("data-cap-letter");
-        if (rt.capChecked[capId]) return;
-        const arr = rt.capSelections[capId] || [];
-        const existingIdx = arr.indexOf(letter);
-        if (existingIdx !== -1) {
-          arr.splice(existingIdx, 1);
-        } else {
-          if (arr.length >= 2) arr.shift();
-          arr.push(letter);
-        }
-        rt.capSelections[capId] = arr;
-        renderDistributedActivity(container);
-      });
-    });
-
-    container.querySelectorAll("[data-cap-submit]").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        const capId = btn.getAttribute("data-cap-submit");
-        if ((rt.capSelections[capId] || []).length !== 2) return;
-        rt.capChecked[capId] = true;
-        maybeSaveDistributedScore();
-        renderDistributedActivity(container);
-      });
-    });
-
-    container.querySelectorAll("[data-dist-id]").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        const id = btn.getAttribute("data-dist-id");
-        const oIdx = Number(btn.getAttribute("data-dist-opt"));
-        if (typeof rt.distAnswers[id] === "number") return;
-        rt.distAnswers[id] = oIdx;
-        maybeSaveDistributedScore();
-        renderDistributedActivity(container);
-      });
-    });
+    };
 
     const reset = () => {
       appState.runtime.distributed = {
@@ -2604,21 +3201,180 @@
         distAnswers: {},
         saved: false
       };
+      saveRuntime();
       renderDistributedActivity(container);
     };
-    const r1 = document.getElementById("dist-retry-btn");
-    const r2 = document.getElementById("dist-retry-banner-btn");
-    if (r1) r1.addEventListener("click", reset);
-    if (r2) r2.addEventListener("click", reset);
+
+    container.appendChild(
+      dom("div", { className: "activity-header" }, [
+        dom("div", null, [
+          dom("h2", { text: "5. Distributed Challenges & CAP Theorem" }),
+          dom("p", { text: "Part A: Pick Two (C, A, P) for each CAP scenario. Part B: Solve network failure and consistency problems." })
+        ]),
+        dom("div", { className: "activity-controls" }, [
+          dom("span", { className: "pill pill-accent", text: `Completed: ${completedCount} / ${totalItems}` }),
+          dom("button", { type: "button", className: "btn btn-outline btn-sm", text: "Retry Challenge", on: { click: reset } })
+        ])
+      ])
+    );
+
+    if (allDone) {
+      container.appendChild(
+        dom("div", { className: "score-banner" }, [
+          dom("strong", { text: `✓ Challenge Complete! Score: ${correctCount} / ${totalItems} (${pct}%)` }),
+          dom("button", { type: "button", className: "btn btn-primary btn-sm", text: "Retry", on: { click: reset } })
+        ])
+      );
+    }
+
+    const qList = dom("div", { className: "question-list" });
+
+    CAP_SCENARIOS.forEach((cap, idx) => {
+      const sel = rt.capSelections[cap.id] || [];
+      const isChecked = Boolean(rt.capChecked[cap.id]);
+      const isCorrect = isChecked && sel.slice().sort().join("") === cap.expected.slice().sort().join("");
+
+      const triad = dom(
+        "div",
+        { className: "cap-triad" },
+        ["C", "A", "P"].map((letter) => {
+          const active = sel.includes(letter);
+          return dom("button", {
+            type: "button",
+            className: `cap-btn ${active ? "active" : ""}`,
+            disabled: isChecked,
+            text: capLabels[letter],
+            attrs: { "aria-pressed": active ? "true" : "false" },
+            on: {
+              click: () => {
+                if (rt.capChecked[cap.id]) return;
+                const arr = rt.capSelections[cap.id] || [];
+                const existingIdx = arr.indexOf(letter);
+                if (existingIdx !== -1) {
+                  arr.splice(existingIdx, 1);
+                } else {
+                  if (arr.length >= 2) arr.shift();
+                  arr.push(letter);
+                }
+                rt.capSelections[cap.id] = arr;
+                saveRuntime();
+                renderDistributedActivity(container);
+              }
+            }
+          });
+        })
+      );
+
+      const children = [
+        dom("div", { className: "question-meta" }, [
+          dom("span", { className: "pill", text: `CAP Pick Two • ${idx + 1} of ${capTotal}` }),
+          dom("span", { className: "muted question-meta-text", text: `Selected: ${sel.length} / 2` })
+        ]),
+        dom("p", { className: "question-title", text: cap.title }),
+        dom("p", { className: "cap-hint", text: cap.prompt }),
+        triad
+      ];
+
+      if (!isChecked) {
+        children.push(
+          dom("button", {
+            type: "button",
+            className: "btn btn-primary btn-sm",
+            disabled: sel.length !== 2,
+            text: `Check CAP Selection (${sel.length}/2)`,
+            on: {
+              click: () => {
+                if ((rt.capSelections[cap.id] || []).length !== 2 || rt.capChecked[cap.id]) return;
+                rt.capChecked[cap.id] = true;
+                maybeSaveDistributedScore();
+                renderDistributedActivity(container);
+              }
+            }
+          })
+        );
+      } else {
+        children.push(
+          dom("div", { className: `feedback-box ${isCorrect ? "correct" : "wrong"}` }, [
+            dom("strong", {
+              text: isCorrect ? `✓ Correct (${cap.expected.join(" + ")})! ` : `✕ Expected: ${cap.expected.join(" + ")}. `
+            }),
+            cap.reason
+          ])
+        );
+      }
+
+      qList.appendChild(dom("div", { className: "question-card" }, children));
+    });
+
+    DIST_SCENARIOS.forEach((sc, idx) => {
+      const picked = rt.distAnswers[sc.id];
+      const isAnswered = typeof picked === "number";
+      const isCorrect = picked === sc.correctIndex;
+
+      const opts = dom("div", { className: "options-stack" });
+      sc.options.forEach((opt, oIdx) => {
+        let cls = "choice-btn";
+        let prefix = "";
+        if (isAnswered) {
+          if (oIdx === sc.correctIndex) {
+            cls += " is-correct";
+            prefix = "✓ ";
+          } else if (oIdx === picked) {
+            cls += " is-wrong";
+            prefix = "✕ ";
+          }
+        }
+        opts.appendChild(
+          dom(
+            "button",
+            {
+              type: "button",
+              className: cls,
+              disabled: isAnswered,
+              on: {
+                click: () => {
+                  if (typeof rt.distAnswers[sc.id] === "number") return;
+                  rt.distAnswers[sc.id] = oIdx;
+                  maybeSaveDistributedScore();
+                  renderDistributedActivity(container);
+                }
+              }
+            },
+            [dom("strong", { text: `${prefix}${String.fromCharCode(65 + oIdx)}.` }), dom("span", { text: opt })]
+          )
+        );
+      });
+
+      const children = [
+        dom("div", { className: "question-meta" }, [
+          dom("span", { className: "pill", text: `Resilience & Consistency • ${idx + 1} of ${distTotal}` })
+        ]),
+        dom("p", { className: "question-title", text: sc.title }),
+        dom("p", { className: "cap-hint", text: sc.prompt }),
+        opts
+      ];
+      if (isAnswered) {
+        children.push(
+          dom("div", { className: `feedback-box ${isCorrect ? "correct" : "wrong"}` }, [
+            dom("strong", { text: isCorrect ? "✓ Correct! " : "✕ Not quite. " }),
+            sc.reason
+          ])
+        );
+      }
+      qList.appendChild(dom("div", { className: "question-card" }, children));
+    });
+
+    container.appendChild(qList);
   }
 
   // ==========================================================================
-  // MASTER RENDER & EVENT DELEGATION
+  // MASTER RENDER & AUTH SHELL
   // ==========================================================================
   function renderAllVisible() {
     renderGlobalProgressIndicators();
     if (appState.currentSection === "dashboard") renderDashboard();
     if (appState.currentSection === "lessons") renderLessons();
+    if (appState.currentSection === "simulator") renderSimulatorSection();
     if (appState.currentSection === "activities") {
       renderActivityTabs();
       renderActiveActivity();
@@ -2628,63 +3384,98 @@
 
   function showAuthenticatedApp(student) {
     appState.student = student;
-    loadStudentProgress(student);
+    loadStudentData(student);
 
     document.getElementById("login-view").classList.add("hidden");
     document.getElementById("app-shell").classList.remove("hidden");
 
-    const initials = student.name
-      .split(/\s+/)
-      .filter(Boolean)
-      .slice(0, 2)
-      .map((w) => w[0].toUpperCase())
-      .join("") || "ST";
+    const initials =
+      USER.name
+        .split(/\s+/)
+        .filter(Boolean)
+        .slice(0, 2)
+        .map((w) => w[0].toUpperCase())
+        .join("") || "ST";
 
-    document.getElementById("display-name").textContent = student.name;
-    document.getElementById("display-id").textContent = `ID: ${student.id}`;
+    document.getElementById("display-name").textContent = USER.name;
+    document.getElementById("display-id").textContent = USER.studentNumber;
     document.getElementById("student-avatar").textContent = initials;
+
+    const dashGreeting = document.getElementById("dash-greeting");
+    if (dashGreeting) dashGreeting.textContent = `Welcome, ${USER.name}`;
 
     const sideName = document.getElementById("side-student-name");
     const sideId = document.getElementById("side-student-id");
     const sideAvatar = document.getElementById("side-avatar");
-    if (sideName) sideName.textContent = student.name;
-    if (sideId) sideId.textContent = `ID: ${student.id}`;
+    if (sideName) sideName.textContent = USER.name;
+    if (sideId) sideId.textContent = USER.studentNumber;
     if (sideAvatar) sideAvatar.textContent = initials;
 
-    navigateTo("dashboard");
+    handleHashRoute();
   }
 
   function showLoginScreen() {
+    clearSimulatorTimers();
     appState.student = null;
     document.getElementById("app-shell").classList.add("hidden");
     document.getElementById("login-view").classList.remove("hidden");
-    const nameInput = document.getElementById("student-name");
-    if (nameInput) nameInput.focus();
+    const submitBtn = document.getElementById("login-submit-btn");
+    if (submitBtn) submitBtn.disabled = false;
+    const numInput = document.getElementById("student-number");
+    if (numInput) {
+      numInput.value = "";
+      numInput.focus();
+    }
   }
 
   // ==========================================================================
-  // BOOTSTRAP & GLOBAL LISTENERS
+  // GLOBAL ERROR HANDLERS & BOOTSTRAP
   // ==========================================================================
+  window.addEventListener("error", (event) => {
+    showFriendlyError(
+      event && event.message
+        ? `Unexpected error: ${event.message}. Your saved progress remains intact.`
+        : "An unexpected page error occurred. Your saved progress remains intact."
+    );
+  });
+
+  window.addEventListener("unhandledrejection", () => {
+    showFriendlyError("A background operation failed unexpectedly. Your saved progress remains intact.");
+  });
+
   function init() {
-    // Login form
+    const errReload = document.getElementById("error-reload-btn");
+    const errDismiss = document.getElementById("error-dismiss-btn");
+    if (errReload) errReload.addEventListener("click", () => window.location.reload());
+    if (errDismiss) {
+      errDismiss.addEventListener("click", () => {
+        document.getElementById("runtime-error-banner").classList.add("hidden");
+      });
+    }
+
+    // Single-user student number login
     const loginForm = document.getElementById("login-form");
     const loginError = document.getElementById("login-error");
+    const submitBtn = document.getElementById("login-submit-btn");
+
     loginForm.addEventListener("submit", (e) => {
       e.preventDefault();
-      const name = document.getElementById("student-name").value.trim();
-      const id = document.getElementById("student-id").value.trim();
+      if (submitBtn.disabled) return;
+      const entered = document.getElementById("student-number").value.trim();
 
-      if (!name || !id) {
-        loginError.textContent = "Please enter both your Full Name and Student ID.";
+      if (entered !== USER.studentNumber) {
+        loginError.textContent = "Student number not found. Please try again.";
         return;
       }
+
+      submitBtn.disabled = true;
       loginError.textContent = "";
-      const student = { name, id };
-      safeWriteJSON(SESSION_KEY, student);
-      showAuthenticatedApp(student);
+      const session = { version: STORAGE_VERSION, studentNumber: USER.studentNumber };
+      safeStorageSet(SESSION_KEY, session);
+      showAuthenticatedApp(session);
+      showToast(`Welcome, ${USER.name}!`);
     });
 
-    // Top announcement bar dismiss
     const promoBar = document.getElementById("top-promo-bar");
     const promoClose = document.getElementById("promo-close-btn");
     if (promoBar && promoClose) {
@@ -2693,7 +3484,6 @@
       });
     }
 
-    // Navigation buttons (desktop topbar + mobile drawer)
     document.querySelectorAll(".nav-btn").forEach((btn) => {
       btn.addEventListener("click", () => {
         const target = btn.getAttribute("data-nav");
@@ -2701,16 +3491,10 @@
       });
     });
 
-    // Mobile drawer toggle
     document.getElementById("menu-toggle").addEventListener("click", toggleMobileNav);
 
-    // Sign out (desktop + mobile)
     const handleLogout = () => {
-      try {
-        window.localStorage.removeItem(SESSION_KEY);
-      } catch (e) {
-        // ignore
-      }
+      safeStorageRemove(SESSION_KEY);
       closeMobileNav();
       showLoginScreen();
     };
@@ -2718,10 +3502,11 @@
     const mobileLogout = document.getElementById("mobile-logout-btn");
     if (mobileLogout) mobileLogout.addEventListener("click", handleLogout);
 
-    // Reset progress modal (desktop + mobile)
     const modal = document.getElementById("confirm-modal");
+    const modalConfirmBtn = document.getElementById("modal-confirm");
     const openResetModal = () => {
       closeMobileNav();
+      modalConfirmBtn.disabled = false;
       modal.classList.remove("hidden");
       document.getElementById("modal-cancel").focus();
     };
@@ -2732,44 +3517,26 @@
     document.getElementById("modal-cancel").addEventListener("click", () => {
       modal.classList.add("hidden");
     });
-    document.getElementById("modal-confirm").addEventListener("click", () => {
-      appState.progress = createEmptyProgress();
-      appState.runtime.quiz = { answers: {}, saved: false };
-      appState.runtime.architecture = { answers: {}, saved: false };
-      appState.runtime.matching = {
-        shuffledTerms: shuffleArray(MATCHING_ITEMS),
-        placements: {},
-        selectedTerm: null,
-        checked: false,
-        saved: false
-      };
-      appState.runtime.communication = { answers: {}, saved: false };
-      appState.runtime.distributed = {
-        capSelections: { cap1: [], cap2: [], cap3: [] },
-        capChecked: {},
-        distAnswers: {},
-        saved: false
-      };
-      appState.runtime.discovery.answers = {};
-      appState.runtime.discovery.saved = false;
 
+    modalConfirmBtn.addEventListener("click", () => {
+      if (modalConfirmBtn.disabled) return;
+      modalConfirmBtn.disabled = true;
+      appState.progress = createEmptyProgress();
+      appState.runtime = createEmptyRuntime();
       saveProgress();
+      saveRuntime();
       modal.classList.add("hidden");
       renderAllVisible();
       showToast("All course progress has been reset.");
     });
 
-    // Escape key closes modal or mobile menu
     document.addEventListener("keydown", (e) => {
       if (e.key === "Escape") {
-        if (!modal.classList.contains("hidden")) {
-          modal.classList.add("hidden");
-        }
+        if (!modal.classList.contains("hidden")) modal.classList.add("hidden");
         closeMobileNav();
       }
     });
 
-    // Delegated clicks (toggle modules, goto links, activity launch/tabs)
     document.addEventListener("click", (e) => {
       const toggleBtn = e.target.closest("[data-toggle-module]");
       if (toggleBtn) {
@@ -2792,19 +3559,28 @@
 
       const tabBtn = e.target.closest("[data-activity-tab]");
       if (tabBtn) {
-        appState.activeActivity = tabBtn.getAttribute("data-activity-tab");
+        appState.runtime.activeActivity = tabBtn.getAttribute("data-activity-tab");
+        saveRuntime();
         renderActivityTabs();
         renderActiveActivity();
       }
     });
 
-    // Restore session if already signed in
-    const existingStudent = safeReadJSON(SESSION_KEY);
-    if (existingStudent && existingStudent.name && existingStudent.id) {
-      showAuthenticatedApp(existingStudent);
-    } else {
-      showLoginScreen();
+    // Restore single-user session if valid
+    const sessionRes = safeStorageGet(SESSION_KEY);
+    if (
+      sessionRes.ok &&
+      sessionRes.value &&
+      typeof sessionRes.value === "object" &&
+      sessionRes.value.version === STORAGE_VERSION &&
+      sessionRes.value.studentNumber === USER.studentNumber
+    ) {
+      showAuthenticatedApp(sessionRes.value);
+      return;
+    } else if (!sessionRes.ok || sessionRes.value) {
+      safeStorageRemove(SESSION_KEY);
     }
+    showLoginScreen();
   }
 
   document.addEventListener("DOMContentLoaded", init);

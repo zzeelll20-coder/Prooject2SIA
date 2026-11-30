@@ -3,14 +3,33 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta
+    http-equiv="Content-Security-Policy"
+    content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; frame-src 'self' https://docs.google.com https://*.officeapps.live.com https://onedrive.live.com https://*.sharepoint.com; object-src 'self'; base-uri 'self'; form-action 'self';"
+  />
   <title>DistributedLearn LMS — Microservices &amp; Distributed Systems</title>
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
   <a class="skip-link" href="#main-content">Skip to main content</a>
 
+  <noscript>
+    <div class="noscript-banner" role="alert">
+      <strong>JavaScript is required:</strong> DistributedLearn LMS uses JavaScript to save your progress locally and run interactive activities. Please enable JavaScript in your browser and reload this page.
+    </div>
+  </noscript>
+
+  <!-- Friendly Runtime Error Banner (shown only if an unexpected error occurs) -->
+  <div id="runtime-error-banner" class="error-banner hidden" role="alert" aria-live="assertive">
+    <span id="runtime-error-message">Something went wrong. Your saved progress is safe.</span>
+    <div class="error-banner-actions">
+      <button type="button" id="error-reload-btn" class="btn btn-outline btn-sm">Reload Page</button>
+      <button type="button" id="error-dismiss-btn" class="btn btn-ghost btn-sm" aria-label="Dismiss error message">✕</button>
+    </div>
+  </div>
+
   <!-- =========================
-       LOGIN VIEW (MOCK AUTH)
+       LOGIN VIEW (SINGLE ACCOUNT, DEMO-ONLY)
        ========================= -->
   <section id="login-view" class="login-view" aria-labelledby="login-title">
     <div class="login-card">
@@ -30,43 +49,35 @@
       </div>
 
       <p class="login-subtitle">
-        Sign in with your student details to track module completion, view presentation decks, and save your interactive activity scores locally.
+        Enter your assigned student number to open your course dashboard, explore the Client-Server Simulator, and track your 5 graded activities.
       </p>
 
       <form id="login-form" class="login-form" novalidate>
         <div class="form-group">
-          <label for="student-name">Full Name</label>
+          <label for="student-number">Student Number</label>
           <input
             type="text"
-            id="student-name"
-            name="studentName"
-            placeholder="e.g., Alex Rivera"
-            autocomplete="name"
+            id="student-number"
+            name="studentNumber"
+            placeholder="e.g., 2024-00001"
+            autocomplete="off"
+            maxlength="20"
+            aria-describedby="id-hint"
             required
           />
-        </div>
-
-        <div class="form-group">
-          <label for="student-id">Student ID</label>
-          <input
-            type="text"
-            id="student-id"
-            name="studentId"
-            placeholder="e.g., 2026-04182"
-            required
-          />
+          <small id="id-hint" class="field-hint">Enter your enrolled student number (format: YYYY-NNNNN).</small>
         </div>
 
         <p id="login-error" class="form-error" role="alert" aria-live="polite"></p>
 
-        <button type="submit" class="btn btn-emerald btn-full">
-          Enter Learning Portal
+        <button type="submit" id="login-submit-btn" class="btn btn-emerald btn-full">
+          Log In
         </button>
       </form>
 
-      <p class="login-note">
-        Offline-ready LMS: progress and scores are saved in your browser's <code>localStorage</code>.
-      </p>
+      <div class="demo-notice" role="note">
+        <strong>Demo-Only Login:</strong> No password, backend, or registration is used. Your session and scores are stored locally in this browser's <code>localStorage</code>.
+      </div>
     </div>
   </section>
 
@@ -79,10 +90,10 @@
       <div class="top-promo-inner">
         <div class="promo-tag">CS401 • DISTRIBUTED SYSTEMS</div>
         <p class="promo-text">
-          Master Monoliths, Service Discovery, Sync/Async Messaging &amp; CAP Theorem in 4 modules and 6 labs.
+          Master Monoliths, Service Discovery, Sync/Async Messaging &amp; CAP Theorem in 4 modules, 5 graded labs, and the live Client-Server Simulator.
         </p>
-        <button type="button" class="btn btn-emerald btn-sm" data-goto="activities">
-          Start Labs &gt;
+        <button type="button" class="btn btn-emerald btn-sm" data-goto="simulator">
+          Try Simulator &gt;
         </button>
       </div>
       <button
@@ -129,6 +140,9 @@
             <button type="button" class="nav-btn" data-nav="lessons">
               Lessons / PPT
             </button>
+            <button type="button" class="nav-btn" data-nav="simulator">
+              Simulator
+            </button>
             <button type="button" class="nav-btn" data-nav="activities">
               Activities
             </button>
@@ -145,18 +159,18 @@
           </div>
 
           <div class="student-pill" aria-label="Signed in student">
-            <div class="student-avatar" id="student-avatar" aria-hidden="true">ST</div>
+            <div class="student-avatar" id="student-avatar" aria-hidden="true">JD</div>
             <div class="student-meta">
               <strong id="display-name">Student</strong>
-              <span id="display-id">ID: 0000</span>
+              <span id="display-id">2024-00001</span>
             </div>
           </div>
 
           <button type="button" id="reset-progress-btn" class="btn btn-outline btn-sm desktop-only-btn">
-            Reset
+            Reset Progress
           </button>
           <button type="button" id="logout-btn" class="btn btn-ghost btn-sm desktop-only-btn">
-            Sign Out
+            Logout
           </button>
         </div>
       </div>
@@ -166,12 +180,13 @@
         <nav class="mobile-nav-links" aria-label="Mobile sections">
           <button type="button" class="nav-btn active" data-nav="dashboard">Dashboard</button>
           <button type="button" class="nav-btn" data-nav="lessons">Lessons / PPT</button>
+          <button type="button" class="nav-btn" data-nav="simulator">Simulator</button>
           <button type="button" class="nav-btn" data-nav="activities">Activities</button>
           <button type="button" class="nav-btn" data-nav="progress">Progress</button>
         </nav>
         <div class="mobile-nav-actions">
           <button type="button" id="mobile-reset-btn" class="btn btn-outline btn-sm">Reset Progress</button>
-          <button type="button" id="mobile-logout-btn" class="btn btn-ghost btn-sm">Sign Out</button>
+          <button type="button" id="mobile-logout-btn" class="btn btn-ghost btn-sm">Logout</button>
         </div>
       </div>
     </header>
@@ -185,12 +200,12 @@
           <div class="dashboard-main-col">
             <div class="dash-section-title-row">
               <h1 id="dash-heading" class="section-kicker-title">
-                <span aria-hidden="true">🎓</span> Learn <span class="chevron">&gt;</span>
+                <span aria-hidden="true">🎓</span> <span id="dash-greeting">Welcome</span> <span class="chevron">&gt;</span>
               </h1>
-              <span id="dash-progress-summary" class="muted small-meta">0 of 4 modules • 0 of 6 activities</span>
+              <span id="dash-progress-summary" class="muted small-meta">0 of 4 modules • 0 of 5 activities</span>
             </div>
 
-            <!-- Hero Course Card + Enrolled Track Card (2-up) -->
+            <!-- Hero Course Card + Next Module Card (2-up) -->
             <div class="hero-split-grid">
               <article class="hero-navy-card">
                 <div class="hero-navy-pattern" aria-hidden="true"></div>
@@ -200,18 +215,18 @@
 
                   <div class="hero-progress-row">
                     <div class="progress-track progress-track-dark" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="dash-progressbar">
-                      <div class="progress-fill progress-fill-emerald" id="dash-progress-fill" style="width: 0%"></div>
+                      <div class="progress-fill progress-fill-emerald" id="dash-progress-fill"></div>
                     </div>
                     <span class="hero-pct-text" id="dash-progress-pct">0%</span>
-                    <span class="hero-meta-text">4 Modules • 6 Labs</span>
+                    <span class="hero-meta-text">4 Modules • 5 Labs</span>
                   </div>
 
                   <div class="hero-cta-row">
                     <button type="button" class="btn btn-emerald" id="continue-learning-btn" data-goto="lessons">
                       Continue Learning
                     </button>
-                    <button type="button" class="btn btn-navy-ghost btn-sm" data-goto="activities">
-                      Open Labs
+                    <button type="button" class="btn btn-navy-ghost btn-sm" data-goto="simulator">
+                      Open Simulator
                     </button>
                   </div>
                 </div>
@@ -229,15 +244,15 @@
               </article>
             </div>
 
-            <!-- Soft Review / Quick Practice Strip -->
+            <!-- Practice Strip -->
             <div class="review-strip">
               <div class="review-strip-header">
                 <div>
                   <div class="review-title-row">
-                    <strong>Practice</strong>
-                    <span id="dash-remaining-badge" class="count-badge">6</span>
+                    <strong>Graded Practice</strong>
+                    <span id="dash-remaining-badge" class="count-badge">5</span>
                   </div>
-                  <p class="muted small-meta">Test your knowledge with interactive labs and instant feedback.</p>
+                  <p class="muted small-meta">Complete all 5 graded activities with instant feedback.</p>
                 </div>
                 <button type="button" class="link-action-btn" data-goto="activities">All Activities</button>
               </div>
@@ -245,14 +260,14 @@
             </div>
 
             <!-- 4 Modules + Key Takeaways -->
-            <div class="dash-section-title-row" style="margin-top: 1.75rem;">
+            <div class="dash-section-title-row spaced-top">
               <h2 class="section-kicker-title">Course Modules &amp; Key Takeaways <span class="chevron">&gt;</span></h2>
               <span class="muted small-meta">Mark each module complete as you finish</span>
             </div>
             <div id="dashboard-modules-grid" class="modules-grid"></div>
 
             <!-- Certification Preview Card -->
-            <div class="dash-section-title-row" style="margin-top: 1.75rem;">
+            <div class="dash-section-title-row spaced-top">
               <h2 class="section-kicker-title">
                 <span aria-hidden="true">🏅</span> Completion Certificate <span class="chevron">&gt;</span>
               </h2>
@@ -270,9 +285,9 @@
 
             <div class="card activity-summary-card">
               <div class="activity-user-block">
-                <div class="activity-avatar-lg" id="side-avatar" aria-hidden="true">ST</div>
+                <div class="activity-avatar-lg" id="side-avatar" aria-hidden="true">JD</div>
                 <strong id="side-student-name">Student Name</strong>
-                <span class="muted small-meta" id="side-student-id">ID: 0000</span>
+                <span class="muted small-meta" id="side-student-id">2024-00001</span>
               </div>
               <div class="activity-metrics-col">
                 <div class="metric-row">
@@ -281,7 +296,7 @@
                 </div>
                 <div class="metric-row">
                   <span class="muted small-meta">Activities Done</span>
-                  <strong id="kpi-activities">0 / 6</strong>
+                  <strong id="kpi-activities">0 / 5</strong>
                 </div>
                 <div class="metric-row">
                   <span class="muted small-meta">Course XP</span>
@@ -294,15 +309,15 @@
               </div>
             </div>
 
-            <div class="dash-section-title-row" style="margin-top: 1.5rem;">
+            <div class="dash-section-title-row spaced-top-sm">
               <h2 class="section-kicker-title">
-                <span aria-hidden="true">🏆</span> Activity Scores <span class="chevron">&gt;</span>
+                <span aria-hidden="true">🏆</span> Graded Scores <span class="chevron">&gt;</span>
               </h2>
               <button type="button" class="link-action-btn" data-goto="progress">Details</button>
             </div>
 
             <div class="card scores-list-card">
-              <p class="muted small-meta" style="margin: 0 0 0.75rem;">Latest &amp; best scores across all 6 labs</p>
+              <p class="muted small-meta scores-caption">Latest &amp; best scores across all 5 graded activities</p>
               <div id="dashboard-scores-list" class="scores-compact-list"></div>
             </div>
           </aside>
@@ -328,20 +343,36 @@
         <div id="lessons-list" class="lessons-list"></div>
       </section>
 
-      <!-- ACTIVITIES SECTION -->
+      <!-- CLIENT-SERVER SIMULATOR SECTION (UNGRADED SANDBOX) -->
+      <section id="section-simulator" class="page-section hidden" aria-labelledby="simulator-heading">
+        <header class="section-header">
+          <div>
+            <p class="eyebrow">Interactive Sandbox • Ungraded</p>
+            <h1 id="simulator-heading">Client-Server Simulator</h1>
+            <p class="section-desc">
+              Watch how a client discovers and talks to services in real time. Experiment freely—this sandbox has no score and does not affect your progress.
+            </p>
+          </div>
+          <span class="pill pill-accent">Sandbox Only • No Score</span>
+        </header>
+
+        <div id="simulator-workspace" class="card"></div>
+      </section>
+
+      <!-- ACTIVITIES SECTION (5 GRADED ACTIVITIES) -->
       <section id="section-activities" class="page-section hidden" aria-labelledby="activities-heading">
         <header class="section-header">
           <div>
-            <p class="eyebrow">Interactive Practice</p>
-            <h1 id="activities-heading">Hands-On Activities</h1>
+            <p class="eyebrow">Graded Practice</p>
+            <h1 id="activities-heading">Graded Activities</h1>
             <p class="section-desc">
-              Complete all 6 activities to test your understanding. Each activity gives instant feedback, saves your best score, and allows unlimited retries.
+              Complete all 5 graded activities to test your understanding. Each activity gives instant feedback, saves your best score, and allows unlimited retries.
             </p>
           </div>
         </header>
 
         <!-- Activity Selector Tabs -->
-        <div id="activity-tabs" class="activity-tabs" role="tablist" aria-label="Choose an interactive activity"></div>
+        <div id="activity-tabs" class="activity-tabs" role="tablist" aria-label="Choose a graded activity"></div>
 
         <!-- Active Activity Workspace -->
         <div id="activity-workspace" class="activity-workspace card" role="tabpanel"></div>
@@ -354,7 +385,7 @@
             <p class="eyebrow">Performance &amp; Completion</p>
             <h1 id="progress-heading">Progress &amp; Certificate</h1>
             <p class="section-desc">
-              Track your completion across all 4 modules and 6 graded activities. Reach 100% completion to unlock your Certificate of Completion.
+              Track your completion across all 4 modules and 5 graded activities. Reach 100% completion to unlock your Certificate of Completion.
             </p>
           </div>
         </header>
@@ -363,8 +394,8 @@
 
         <div class="card table-card">
           <div class="card-header-row">
-            <h2>Activity Scoreboard</h2>
-            <span id="table-completion-badge" class="pill">0 / 6 Completed</span>
+            <h2>Graded Activity Scoreboard</h2>
+            <span id="table-completion-badge" class="pill">0 / 5 Completed</span>
           </div>
           <div class="table-responsive">
             <table class="progress-table">
@@ -386,6 +417,21 @@
 
         <div id="certificate-container" class="certificate-section"></div>
       </section>
+
+      <!-- 404 ROUTE NOT FOUND SECTION -->
+      <section id="section-not-found" class="page-section hidden" aria-labelledby="not-found-heading">
+        <div class="card not-found-card">
+          <p class="eyebrow">Error 404</p>
+          <h1 id="not-found-heading">Page Not Found</h1>
+          <p class="muted">
+            The route <code id="invalid-route-label">#unknown</code> does not exist in this course portal.
+          </p>
+          <div class="not-found-actions">
+            <button type="button" class="btn btn-emerald" data-goto="dashboard">Return to Dashboard</button>
+            <button type="button" class="btn btn-outline" data-goto="simulator">Open Simulator</button>
+          </div>
+        </div>
+      </section>
     </main>
   </div>
 
@@ -394,7 +440,7 @@
     <div class="modal-card">
       <h2 id="modal-title">Reset All Course Progress?</h2>
       <p id="modal-desc">
-        This will clear all module completions, activity scores, and attempt counts for the current student. Your login profile will remain active.
+        This will clear all module completions, graded activity scores, saved completion date, and attempt counts. Your login session will remain active.
       </p>
       <div class="modal-actions">
         <button type="button" id="modal-cancel" class="btn btn-ghost">Cancel</button>
