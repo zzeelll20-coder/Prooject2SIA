@@ -1,0 +1,410 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DistributedLearn LMS — Microservices &amp; Distributed Systems</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <a class="skip-link" href="#main-content">Skip to main content</a>
+
+  <!-- =========================
+       LOGIN VIEW (MOCK AUTH)
+       ========================= -->
+  <section id="login-view" class="login-view" aria-labelledby="login-title">
+    <div class="login-card">
+      <div class="login-brand">
+        <div class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 32 32" width="26" height="26" fill="none">
+            <circle cx="8" cy="16" r="3.5" fill="currentColor" />
+            <circle cx="24" cy="8" r="3.5" fill="currentColor" />
+            <circle cx="24" cy="24" r="3.5" fill="currentColor" />
+            <path d="M11 14.5L21 9.5M11 17.5L21 22.5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" />
+          </svg>
+        </div>
+        <div>
+          <p class="eyebrow">CS401 • Systems Architecture</p>
+          <h1 id="login-title">Microservices &amp; Distributed Systems</h1>
+        </div>
+      </div>
+
+      <p class="login-subtitle">
+        Sign in with your student details to track module completion, view presentation decks, and save your interactive activity scores locally.
+      </p>
+
+      <form id="login-form" class="login-form" novalidate>
+        <div class="form-group">
+          <label for="student-name">Full Name</label>
+          <input
+            type="text"
+            id="student-name"
+            name="studentName"
+            placeholder="e.g., Alex Rivera"
+            autocomplete="name"
+            required
+          />
+        </div>
+
+        <div class="form-group">
+          <label for="student-id">Student ID</label>
+          <input
+            type="text"
+            id="student-id"
+            name="studentId"
+            placeholder="e.g., 2026-04182"
+            required
+          />
+        </div>
+
+        <p id="login-error" class="form-error" role="alert" aria-live="polite"></p>
+
+        <button type="submit" class="btn btn-emerald btn-full">
+          Enter Learning Portal
+        </button>
+      </form>
+
+      <p class="login-note">
+        Offline-ready LMS: progress and scores are saved in your browser's <code>localStorage</code>.
+      </p>
+    </div>
+  </section>
+
+  <!-- =========================
+       LMS APPLICATION SHELL
+       ========================= -->
+  <div id="app-shell" class="app-shell hidden">
+    <!-- Top Class Announcement Strip (Dismissible) -->
+    <div id="top-promo-bar" class="top-promo-bar">
+      <div class="top-promo-inner">
+        <div class="promo-tag">CS401 • DISTRIBUTED SYSTEMS</div>
+        <p class="promo-text">
+          Master Monoliths, Service Discovery, Sync/Async Messaging &amp; CAP Theorem in 4 modules and 6 labs.
+        </p>
+        <button type="button" class="btn btn-emerald btn-sm" data-goto="activities">
+          Start Labs &gt;
+        </button>
+      </div>
+      <button
+        type="button"
+        id="promo-close-btn"
+        class="promo-close"
+        aria-label="Dismiss announcement bar"
+      >
+        ✕
+      </button>
+    </div>
+
+    <!-- Top Navigation Bar -->
+    <header class="top-navbar">
+      <div class="navbar-inner">
+        <div class="navbar-left">
+          <button
+            type="button"
+            id="menu-toggle"
+            class="icon-btn mobile-only"
+            aria-label="Toggle navigation menu"
+            aria-expanded="false"
+            aria-controls="mobile-nav-drawer"
+          >
+            <span aria-hidden="true">☰</span>
+          </button>
+
+          <a href="#dashboard" class="brand-lockup" data-goto="dashboard">
+            <span class="brand-mark brand-mark-sm" aria-hidden="true">
+              <svg viewBox="0 0 32 32" width="20" height="20" fill="none">
+                <circle cx="8" cy="16" r="3.5" fill="currentColor" />
+                <circle cx="24" cy="8" r="3.5" fill="currentColor" />
+                <circle cx="24" cy="24" r="3.5" fill="currentColor" />
+                <path d="M11 14.5L21 9.5M11 17.5L21 22.5" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" />
+              </svg>
+            </span>
+            <span class="brand-wordmark">DistributedLearn</span>
+          </a>
+
+          <nav class="top-nav-links" aria-label="Primary sections">
+            <button type="button" class="nav-btn active" data-nav="dashboard" aria-current="page">
+              Dashboard
+            </button>
+            <button type="button" class="nav-btn" data-nav="lessons">
+              Lessons / PPT
+            </button>
+            <button type="button" class="nav-btn" data-nav="activities">
+              Activities
+            </button>
+            <button type="button" class="nav-btn" data-nav="progress">
+              Progress
+            </button>
+          </nav>
+        </div>
+
+        <div class="navbar-right">
+          <div class="nav-progress-chip" title="Overall course completion">
+            <span class="nav-progress-label">Progress</span>
+            <strong id="top-progress-pct">0%</strong>
+          </div>
+
+          <div class="student-pill" aria-label="Signed in student">
+            <div class="student-avatar" id="student-avatar" aria-hidden="true">ST</div>
+            <div class="student-meta">
+              <strong id="display-name">Student</strong>
+              <span id="display-id">ID: 0000</span>
+            </div>
+          </div>
+
+          <button type="button" id="reset-progress-btn" class="btn btn-outline btn-sm desktop-only-btn">
+            Reset
+          </button>
+          <button type="button" id="logout-btn" class="btn btn-ghost btn-sm desktop-only-btn">
+            Sign Out
+          </button>
+        </div>
+      </div>
+
+      <!-- Mobile Collapsible Drawer -->
+      <div id="mobile-nav-drawer" class="mobile-nav-drawer hidden">
+        <nav class="mobile-nav-links" aria-label="Mobile sections">
+          <button type="button" class="nav-btn active" data-nav="dashboard">Dashboard</button>
+          <button type="button" class="nav-btn" data-nav="lessons">Lessons / PPT</button>
+          <button type="button" class="nav-btn" data-nav="activities">Activities</button>
+          <button type="button" class="nav-btn" data-nav="progress">Progress</button>
+        </nav>
+        <div class="mobile-nav-actions">
+          <button type="button" id="mobile-reset-btn" class="btn btn-outline btn-sm">Reset Progress</button>
+          <button type="button" id="mobile-logout-btn" class="btn btn-ghost btn-sm">Sign Out</button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Main Workspace -->
+    <main id="main-content" class="main-content" tabindex="-1">
+      <!-- DASHBOARD SECTION -->
+      <section id="section-dashboard" class="page-section" aria-labelledby="dash-heading">
+        <div class="dashboard-layout">
+          <!-- Left Primary Column -->
+          <div class="dashboard-main-col">
+            <div class="dash-section-title-row">
+              <h1 id="dash-heading" class="section-kicker-title">
+                <span aria-hidden="true">🎓</span> Learn <span class="chevron">&gt;</span>
+              </h1>
+              <span id="dash-progress-summary" class="muted small-meta">0 of 4 modules • 0 of 6 activities</span>
+            </div>
+
+            <!-- Hero Course Card + Enrolled Track Card (2-up) -->
+            <div class="hero-split-grid">
+              <article class="hero-navy-card">
+                <div class="hero-navy-pattern" aria-hidden="true"></div>
+                <div class="hero-navy-content">
+                  <p class="card-micro-label">COURSE</p>
+                  <h2>Microservices and Distributed Systems</h2>
+
+                  <div class="hero-progress-row">
+                    <div class="progress-track progress-track-dark" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="dash-progressbar">
+                      <div class="progress-fill progress-fill-emerald" id="dash-progress-fill" style="width: 0%"></div>
+                    </div>
+                    <span class="hero-pct-text" id="dash-progress-pct">0%</span>
+                    <span class="hero-meta-text">4 Modules • 6 Labs</span>
+                  </div>
+
+                  <div class="hero-cta-row">
+                    <button type="button" class="btn btn-emerald" id="continue-learning-btn" data-goto="lessons">
+                      Continue Learning
+                    </button>
+                    <button type="button" class="btn btn-navy-ghost btn-sm" data-goto="activities">
+                      Open Labs
+                    </button>
+                  </div>
+                </div>
+              </article>
+
+              <article class="card track-card">
+                <p class="card-micro-label muted">NEXT MODULE FOCUS</p>
+                <h3 id="dash-next-module-title">Monolith vs. Microservices</h3>
+                <p id="dash-next-module-desc" class="muted track-desc">
+                  Start with Module 1 to compare monolithic vs. microservice boundaries.
+                </p>
+                <button type="button" class="link-action-btn" data-goto="lessons">
+                  View Lesson &amp; PPT →
+                </button>
+              </article>
+            </div>
+
+            <!-- Soft Review / Quick Practice Strip -->
+            <div class="review-strip">
+              <div class="review-strip-header">
+                <div>
+                  <div class="review-title-row">
+                    <strong>Practice</strong>
+                    <span id="dash-remaining-badge" class="count-badge">6</span>
+                  </div>
+                  <p class="muted small-meta">Test your knowledge with interactive labs and instant feedback.</p>
+                </div>
+                <button type="button" class="link-action-btn" data-goto="activities">All Activities</button>
+              </div>
+              <div id="dash-practice-strip" class="practice-mini-grid"></div>
+            </div>
+
+            <!-- 4 Modules + Key Takeaways -->
+            <div class="dash-section-title-row" style="margin-top: 1.75rem;">
+              <h2 class="section-kicker-title">Course Modules &amp; Key Takeaways <span class="chevron">&gt;</span></h2>
+              <span class="muted small-meta">Mark each module complete as you finish</span>
+            </div>
+            <div id="dashboard-modules-grid" class="modules-grid"></div>
+
+            <!-- Certification Preview Card -->
+            <div class="dash-section-title-row" style="margin-top: 1.75rem;">
+              <h2 class="section-kicker-title">
+                <span aria-hidden="true">🏅</span> Completion Certificate <span class="chevron">&gt;</span>
+              </h2>
+            </div>
+            <div id="dash-cert-preview"></div>
+          </div>
+
+          <!-- Right Sidebar Column (My Activity + Activity Scores) -->
+          <aside class="dashboard-side-col" aria-label="Student activity and scores">
+            <div class="dash-section-title-row">
+              <h2 class="section-kicker-title">
+                <span aria-hidden="true">⏱</span> My Activity <span class="chevron">&gt;</span>
+              </h2>
+            </div>
+
+            <div class="card activity-summary-card">
+              <div class="activity-user-block">
+                <div class="activity-avatar-lg" id="side-avatar" aria-hidden="true">ST</div>
+                <strong id="side-student-name">Student Name</strong>
+                <span class="muted small-meta" id="side-student-id">ID: 0000</span>
+              </div>
+              <div class="activity-metrics-col">
+                <div class="metric-row">
+                  <span class="muted small-meta">Modules Done</span>
+                  <strong id="kpi-modules">0 / 4</strong>
+                </div>
+                <div class="metric-row">
+                  <span class="muted small-meta">Activities Done</span>
+                  <strong id="kpi-activities">0 / 6</strong>
+                </div>
+                <div class="metric-row">
+                  <span class="muted small-meta">Course XP</span>
+                  <strong id="kpi-xp">0 XP</strong>
+                </div>
+                <div class="metric-row">
+                  <span class="muted small-meta">Avg Best Score</span>
+                  <strong id="kpi-avg-score">—</strong>
+                </div>
+              </div>
+            </div>
+
+            <div class="dash-section-title-row" style="margin-top: 1.5rem;">
+              <h2 class="section-kicker-title">
+                <span aria-hidden="true">🏆</span> Activity Scores <span class="chevron">&gt;</span>
+              </h2>
+              <button type="button" class="link-action-btn" data-goto="progress">Details</button>
+            </div>
+
+            <div class="card scores-list-card">
+              <p class="muted small-meta" style="margin: 0 0 0.75rem;">Latest &amp; best scores across all 6 labs</p>
+              <div id="dashboard-scores-list" class="scores-compact-list"></div>
+            </div>
+          </aside>
+        </div>
+      </section>
+
+      <!-- LESSONS / PPT SECTION -->
+      <section id="section-lessons" class="page-section hidden" aria-labelledby="lessons-heading">
+        <header class="section-header">
+          <div>
+            <p class="eyebrow">Module Decks &amp; Readings</p>
+            <h1 id="lessons-heading">Lessons &amp; Presentations (PPT)</h1>
+            <p class="section-desc">
+              Review each module's core concepts and slide presentation. Presentation slots are configured in <code>app.js</code> for easy PDF or embed replacement.
+            </p>
+          </div>
+        </header>
+
+        <div class="info-banner" role="note">
+          <strong>Presentation Placeholders Active:</strong> To plug in finished slides, update <code>PRESENTATION_SLOTS</code> in <code>app.js</code> with a local PDF inside <code>/slides</code> or an embed URL.
+        </div>
+
+        <div id="lessons-list" class="lessons-list"></div>
+      </section>
+
+      <!-- ACTIVITIES SECTION -->
+      <section id="section-activities" class="page-section hidden" aria-labelledby="activities-heading">
+        <header class="section-header">
+          <div>
+            <p class="eyebrow">Interactive Practice</p>
+            <h1 id="activities-heading">Hands-On Activities</h1>
+            <p class="section-desc">
+              Complete all 6 activities to test your understanding. Each activity gives instant feedback, saves your best score, and allows unlimited retries.
+            </p>
+          </div>
+        </header>
+
+        <!-- Activity Selector Tabs -->
+        <div id="activity-tabs" class="activity-tabs" role="tablist" aria-label="Choose an interactive activity"></div>
+
+        <!-- Active Activity Workspace -->
+        <div id="activity-workspace" class="activity-workspace card" role="tabpanel"></div>
+      </section>
+
+      <!-- PROGRESS & CERTIFICATE SECTION -->
+      <section id="section-progress" class="page-section hidden" aria-labelledby="progress-heading">
+        <header class="section-header">
+          <div>
+            <p class="eyebrow">Performance &amp; Completion</p>
+            <h1 id="progress-heading">Progress &amp; Certificate</h1>
+            <p class="section-desc">
+              Track your completion across all 4 modules and 6 graded activities. Reach 100% completion to unlock your Certificate of Completion.
+            </p>
+          </div>
+        </header>
+
+        <div id="progress-summary-cards" class="kpi-grid"></div>
+
+        <div class="card table-card">
+          <div class="card-header-row">
+            <h2>Activity Scoreboard</h2>
+            <span id="table-completion-badge" class="pill">0 / 6 Completed</span>
+          </div>
+          <div class="table-responsive">
+            <table class="progress-table">
+              <thead>
+                <tr>
+                  <th scope="col">Activity</th>
+                  <th scope="col">Focus Topic</th>
+                  <th scope="col">Attempts</th>
+                  <th scope="col">Latest Score</th>
+                  <th scope="col">Best Score</th>
+                  <th scope="col">Status</th>
+                  <th scope="col">Action</th>
+                </tr>
+              </thead>
+              <tbody id="progress-table-body"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div id="certificate-container" class="certificate-section"></div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Accessible Confirmation Modal for Reset Progress -->
+  <div id="confirm-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modal-title" aria-describedby="modal-desc">
+    <div class="modal-card">
+      <h2 id="modal-title">Reset All Course Progress?</h2>
+      <p id="modal-desc">
+        This will clear all module completions, activity scores, and attempt counts for the current student. Your login profile will remain active.
+      </p>
+      <div class="modal-actions">
+        <button type="button" id="modal-cancel" class="btn btn-ghost">Cancel</button>
+        <button type="button" id="modal-confirm" class="btn btn-danger">Yes, Reset Progress</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast-region" class="toast-region" aria-live="polite" aria-atomic="true"></div>
+
+  <script src="app.js"></script>
+</body>
+</html>
