@@ -3,7 +3,7 @@
 ## 1. Project Overview
 - **Project Title:** DistributedLearn LMS
 - **Topic:** Microservices and Distributed Systems
-- **Description:** A client-side, offline-ready web Learning Management System (LMS) built for college instruction with plain HTML, CSS, and vanilla JavaScript. It covers four core areas—**Monolith vs. Microservices**, **Service Discovery**, **Communication (REST, gRPC, Message Queues, Sync vs. Async)**, and **Distributed Challenges (Latency, Consistency, CAP Theorem, Fault Tolerance)**—through module readings, PPT presentation slots, an interactive ungraded **Client-Server Simulator**, five graded activities, and a printable landscape Certificate of Completion.
+- **Description:** A client-side, offline-ready web Learning Management System (LMS) built for college instruction with plain HTML, CSS, and vanilla JavaScript. It covers four core areas—**Monolith vs. Microservices**, **Service Discovery**, **Communication (REST, gRPC, Message Queues, Sync vs. Async)**, and **Distributed Challenges (Latency, Consistency, CAP Theorem, Fault Tolerance)**—through four lesson decks with slide viewers, an interactive ungraded **Client-Server Simulator**, five graded activities, and a printable landscape Certificate of Completion.
 
 ---
 
@@ -19,10 +19,14 @@
 ```text
 ├── index.html          # Semantic HTML shell, CSP header, login screen, LMS views, 404 & modal
 ├── styles.css          # Responsive light/navy/emerald styling, simulator animations, landscape print CSS
-├── app.js              # Single-user config, PPT slots, safe DOM builders, simulator, and 5 graded activities
+├── app.js              # Single-user config, lesson slide folders, safe DOM builders, simulator, and 5 graded activities
 ├── README.md           # Documentation, setup guide, simulator manual, and instructor answer key
 └── slides/
-    └── README.md       # Folder for local PDF slide exports (module1.pdf – module4.pdf)
+    ├── README.md
+    ├── module1/        # Lesson 1 images, 01.webp–20.webp
+    ├── module2/        # Lesson 2 images, 01.webp–05.webp
+    ├── module3/        # Lesson 3 images, 01.webp–09.webp
+    └── module4/        # Lesson 4 images, 01.webp–06.webp
 ```
 
 ---
@@ -34,31 +38,31 @@
 
 ---
 
-## 5. Login Details
-This LMS uses a single hardcoded student account configured at the top of `app.js` in the `USER` object:
-- **Name:** `Juan Dela Cruz`
-- **Student Number:** `2024-00001`
+## 5. Login
+This login is for demo purposes only. It is not real authentication: there is no password, no server, and no fixed account.
 
-To customize the student account, edit `const USER = { name: "Juan Dela Cruz", studentNumber: "2024-00001" };` in `app.js`.  
-On the login screen, enter `2024-00001` in the **Student Number** field and click **Log In**. Any other value displays `"Student number not found. Please try again."`.
+Type your own full name and a student number, then press **Log In** (or Enter).
+
+- **Full name:** 2 to 40 characters. Letters, spaces, hyphens, apostrophes, and periods only. Extra spaces are removed, and each word is capitalized (`maria santos` becomes `Maria Santos`).
+- **Student number:** 4 digits, a hyphen, then 5 digits (`^\d{4}-\d{5}$`). Any numbers are accepted in that shape, such as `2023-04512` or `2025-00873`. The field hint reads `Format: 0000-00000`.
+- **Log In** stays disabled until both fields are valid. A message appears under a field when its value is wrong.
+- The name and student number are saved in this browser. The dashboard greets you by first name (`Welcome, Juan!`). The top bar shows the full name, the student number, and **Logout**.
+- Progress, scores, attempts, and the certificate completion date are stored per student number. Logging out keeps that data. Logging in again with the same number restores it. A different number on the same browser starts fresh. **Reset Progress** clears only the signed-in student's data, after confirmation.
+- The certificate prints the name entered at login and that student number's saved completion date.
+- Names are written with `textContent` only. If saved login data is missing or invalid, the page returns to the login screen.
 
 ---
 
-## 6. How to Replace the PPT Placeholders
-1. Open `PRESENTATION_SLOTS` near the top of `app.js`.
-2. Update each module's `presenter` field with the assigned presenter's name.
-3. Plug in slides using either option:
-   - **Local PDF (works offline):** Export your PowerPoint or Google Slides deck as PDF, place it in the `/slides` folder (for example, `slides/module1.pdf`), and set:
-     ```js
-     file: "slides/module1.pdf",
-     embedUrl: null
-     ```
-   - **Online Embed (Google Slides / PowerPoint Online):** Set `file: null` and set `embedUrl` to the presentation's embed URL:
-     ```js
-     file: null,
-     embedUrl: "https://docs.google.com/presentation/d/YOUR_SLIDE_ID/embed"
-     ```
-4. If an embedded iframe is blocked or a local PDF is missing, the viewer provides a fallback screen with an **Open in new tab** link.
+## 6. How the Lesson Slides Work
+Each lesson uses one entry in `LESSON_SLIDES` near the top of `app.js`:
+
+```js
+{ id: 1, title: "Monolith vs. Microservices", folder: "slides/module1", count: 20, ext: "webp" }
+```
+
+The viewer builds each image path from `folder`, a zero-padded slide number, and `ext` (for example `slides/module1/03.webp`). Change `folder`, `count`, or `ext` when a deck moves or gains slides. If a folder or image is missing, that lesson shows **Slides not available yet** instead of a broken image.
+
+On a lesson page the student can move with Previous / Next, the left and right arrow keys, a swipe, the slide menu, and Fullscreen. The last slide viewed for each lesson is stored in this browser's `localStorage` and restored the next time that lesson opens. Under the slides, each lesson has an **In short** recap, an ungraded **Try it** activity, an ungraded **Check yourself** quiz, and **Mark lesson as complete**.
 
 ---
 
@@ -240,10 +244,10 @@ Open the **Simulator** tab in the top navigation bar. Select a target instance (
 ---
 
 ## 10. Known Limitations
-- **Demo-Only Authentication:** Login checks only a hardcoded `USER.studentNumber` in `app.js` with no backend server, password verification, or multi-user accounts.
+- **Demo-Only Login:** There is no real authentication. Anyone can sign in by typing a name and a student number in the form `0000-00000`. Nothing is checked against a server or a list of accounts. Progress stays in this browser, one record per student number.
 - **Client-Side Storage:** Progress, completion dates, and scores are stored in browser `localStorage`, which means a user can inspect or edit values locally via browser developer tools, and data does not sync across different browsers or devices.
 - **No Backend Persistence:** Clearing browser site data erases saved progress.
-- **Presentation Placeholders:** Slide decks show 16:9 placeholder cards until PDFs are added to `/slides` or `embedUrl` links are configured in `app.js`.
+- **Slide files:** Lesson images are local `.webp` files under `/slides`. A missing file shows "Slides not available yet" for that lesson.
 
 ---
 

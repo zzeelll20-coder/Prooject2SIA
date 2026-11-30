@@ -1,9 +1,14 @@
-# Slides Folder
+# Slides
 
-Place your exported presentation PDFs in this folder when ready:
-- `module1.pdf` — Monolith vs. Microservices
-- `module2.pdf` — Service Discovery
-- `module3.pdf` — Communication (REST, gRPC, Message Queues, Sync vs. Async)
-- `module4.pdf` — Distributed Challenges (Latency, Consistency, CAP Theorem, Fault Tolerance)
+Each lesson reads its images from the folder listed in `LESSON_SLIDES` at the top of `app.js`.
 
-Then update `PRESENTATION_SLOTS` near the top of `app.js` by setting `file: "slides/module1.pdf"` (or setting `embedUrl` for Google Slides / PowerPoint Online).
+```text
+slides/module1/01.webp … 20.webp   Lesson 1 — Monolith vs. Microservices
+slides/module2/01.webp … 05.webp   Lesson 2 — Service Discovery
+slides/module3/01.webp … 09.webp   Lesson 3 — Communication
+slides/module4/01.webp … 06.webp   Lesson 4 — Distributed Challenges
+```
+
+Paths are built as `folder + "/" + zero-padded number + "." + ext` (for example `slides/module1/03.webp`).
+
+To point a lesson at a different folder later, edit that lesson's `folder`, `count`, and `ext` in `LESSON_SLIDES`. If the folder or an image is missing, the lesson shows the "Slides not available yet" card.

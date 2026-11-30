@@ -49,28 +49,42 @@
       </div>
 
       <p class="login-subtitle">
-        Enter your assigned student number to open your course dashboard, explore the Client-Server Simulator, and track your 5 graded activities.
+        Enter your name and student number to open your course dashboard, explore the Client-Server Simulator, and track your 5 graded activities.
       </p>
 
       <form id="login-form" class="login-form" novalidate>
         <div class="form-group">
-          <label for="student-number">Student Number</label>
+          <label class="visually-hidden" for="full-name">Full name</label>
+          <input
+            type="text"
+            id="full-name"
+            name="fullName"
+            placeholder="Juan Dela Cruz"
+            autocomplete="name"
+            maxlength="40"
+            aria-describedby="name-error"
+            required
+          />
+          <p id="name-error" class="form-error" role="alert" aria-live="polite"></p>
+        </div>
+
+        <div class="form-group">
+          <label class="visually-hidden" for="student-number">Student number</label>
           <input
             type="text"
             id="student-number"
             name="studentNumber"
-            placeholder="e.g., 2024-00001"
+            placeholder="2024-00001"
             autocomplete="off"
-            maxlength="20"
-            aria-describedby="id-hint"
+            maxlength="10"
+            aria-describedby="number-error id-hint"
             required
           />
-          <small id="id-hint" class="field-hint">Enter your enrolled student number (format: YYYY-NNNNN).</small>
+          <p id="number-error" class="form-error" role="alert" aria-live="polite"></p>
+          <small id="id-hint" class="field-hint">Format: 0000-00000</small>
         </div>
 
-        <p id="login-error" class="form-error" role="alert" aria-live="polite"></p>
-
-        <button type="submit" id="login-submit-btn" class="btn btn-emerald btn-full">
+        <button type="submit" id="login-submit-btn" class="btn btn-emerald btn-full" disabled>
           Log In
         </button>
       </form>
@@ -138,7 +152,7 @@
               Dashboard
             </button>
             <button type="button" class="nav-btn" data-nav="lessons">
-              Lessons / PPT
+              Lessons
             </button>
             <button type="button" class="nav-btn" data-nav="simulator">
               Simulator
@@ -159,10 +173,10 @@
           </div>
 
           <div class="student-pill" aria-label="Signed in student">
-            <div class="student-avatar" id="student-avatar" aria-hidden="true">JD</div>
+            <div class="student-avatar" id="student-avatar" aria-hidden="true"></div>
             <div class="student-meta">
               <strong id="display-name">Student</strong>
-              <span id="display-id">2024-00001</span>
+              <span id="display-id"></span>
             </div>
           </div>
 
@@ -179,7 +193,7 @@
       <div id="mobile-nav-drawer" class="mobile-nav-drawer hidden">
         <nav class="mobile-nav-links" aria-label="Mobile sections">
           <button type="button" class="nav-btn active" data-nav="dashboard">Dashboard</button>
-          <button type="button" class="nav-btn" data-nav="lessons">Lessons / PPT</button>
+          <button type="button" class="nav-btn" data-nav="lessons">Lessons</button>
           <button type="button" class="nav-btn" data-nav="simulator">Simulator</button>
           <button type="button" class="nav-btn" data-nav="activities">Activities</button>
           <button type="button" class="nav-btn" data-nav="progress">Progress</button>
@@ -238,8 +252,8 @@
                 <p id="dash-next-module-desc" class="muted track-desc">
                   Start with Module 1 to compare monolithic vs. microservice boundaries.
                 </p>
-                <button type="button" class="link-action-btn" data-goto="lessons">
-                  View Lesson &amp; PPT →
+                <button type="button" id="dash-next-lesson-btn" class="link-action-btn" data-goto="lessons">
+                  View Lesson →
                 </button>
               </article>
             </div>
@@ -285,9 +299,9 @@
 
             <div class="card activity-summary-card">
               <div class="activity-user-block">
-                <div class="activity-avatar-lg" id="side-avatar" aria-hidden="true">JD</div>
+                <div class="activity-avatar-lg" id="side-avatar" aria-hidden="true"></div>
                 <strong id="side-student-name">Student Name</strong>
-                <span class="muted small-meta" id="side-student-id">2024-00001</span>
+                <span class="muted small-meta" id="side-student-id"></span>
               </div>
               <div class="activity-metrics-col">
                 <div class="metric-row">
@@ -328,17 +342,13 @@
       <section id="section-lessons" class="page-section hidden" aria-labelledby="lessons-heading">
         <header class="section-header">
           <div>
-            <p class="eyebrow">Module Decks &amp; Readings</p>
-            <h1 id="lessons-heading">Lessons &amp; Presentations (PPT)</h1>
+            <p class="eyebrow">Module Decks</p>
+            <h1 id="lessons-heading">Lessons</h1>
             <p class="section-desc">
-              Review each module's core concepts and slide presentation. Presentation slots are configured in <code>app.js</code> for easy PDF or embed replacement.
+              Each lesson shows that topic's slides, a short recap, an ungraded practice activity, and a quick self-check. Slide folders are set in <code>LESSON_SLIDES</code> inside <code>app.js</code>.
             </p>
           </div>
         </header>
-
-        <div class="info-banner" role="note">
-          <strong>Presentation Placeholders Active:</strong> To plug in finished slides, update <code>PRESENTATION_SLOTS</code> in <code>app.js</code> with a local PDF inside <code>/slides</code> or an embed URL.
-        </div>
 
         <div id="lessons-list" class="lessons-list"></div>
       </section>

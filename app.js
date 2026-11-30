@@ -2,7 +2,7 @@
  * DistributedLearn LMS — Application Logic & Content
  * Topic: Microservices and Distributed Systems
  * Security: Zero innerHTML (textContent + createElement/createElementNS only),
- *           single-user config login, versioned storage (lms_v1),
+ *           user-defined demo login, versioned storage (lms_v1),
  *           error boundaries, 404 routing, and accessible controls.
  * ============================================================================ */
 
@@ -10,59 +10,242 @@
   "use strict";
 
   // ==========================================================================
-  // SINGLE USER ACCOUNT CONFIGURATION
-  // Replace these two values with your real student name and student number.
+  // DEMO LOGIN RULES (NO FIXED ACCOUNT)
+  // Name: 2–40 characters, letters, spaces, hyphens, apostrophes, and periods.
+  // Student number: ^\d{4}-\d{5}$ — any numbers in that shape are accepted.
   // ==========================================================================
-  const USER = { name: "Juan Dela Cruz", studentNumber: "2024-00001" };
+  const STUDENT_NUMBER_PATTERN = /^\d{4}-\d{5}$/;
+  const FULL_NAME_PATTERN = /^[A-Za-z][A-Za-z .'-]{1,39}$/;
+
+  function normalizeFullName(raw) {
+    const collapsed = String(raw || "").replace(/\s+/g, " ").trim();
+    if (!collapsed) return "";
+    return collapsed
+      .toLowerCase()
+      .replace(/(^|[\s'-])([a-z])/g, function (_, separator, letter) {
+        return separator + letter.toUpperCase();
+      });
+  }
+
+  function isValidFullName(value) {
+    return typeof value === "string" && FULL_NAME_PATTERN.test(value);
+  }
+
+  function isValidStudentNumber(value) {
+    return typeof value === "string" && STUDENT_NUMBER_PATTERN.test(value);
+  }
+
+  function firstNameOf(fullName) {
+    const parts = String(fullName || "").trim().split(/\s+/);
+    return parts[0] || "Student";
+  }
+
+  function readSession(value) {
+    if (!value || typeof value !== "object" || value.version !== STORAGE_VERSION) return null;
+    const name = typeof value.name === "string" ? value.name : "";
+    const studentNumber = typeof value.studentNumber === "string" ? value.studentNumber : "";
+    if (!isValidFullName(name) || !isValidStudentNumber(studentNumber)) return null;
+    return { version: STORAGE_VERSION, name: name, studentNumber: studentNumber };
+  }
 
   // ==========================================================================
-  // PRESENTATION SLOTS CONFIGURATION (EASY TO REPLACE LATER)
-  // --------------------------------------------------------------------------
-  // How to plug in your real presentations:
-  // 1. Local PDF (recommended for offline / class submission):
-  //    Export your PowerPoint / Google Slides deck as PDF, save it in the
-  //    `/slides` folder (e.g., `slides/module1.pdf`), and set:
-  //      file: "slides/module1.pdf", embedUrl: null
-  // 2. Google Slides or PowerPoint Online embed:
-  //    Publish / generate an embed URL and set:
-  //      file: null, embedUrl: "https://docs.google.com/presentation/d/YOUR_ID/embed"
-  // 3. Keep both `file: null` and `embedUrl: null` to display the styled
-  //    "Presentation coming soon" 16:9 placeholder card.
+  // LESSON SLIDES (EASY TO CHANGE LATER)
+  // Image path = folder + "/" + zero-padded number + "." + ext
+  // Example: slides/module1/03.webp
   // ==========================================================================
-  const PRESENTATION_SLOTS = [
-    {
-      moduleId: "mod1",
-      moduleNumber: 1,
-      title: "Monolith vs. Microservices",
-      presenter: "Presenter: [Insert Presenter Name — Group Member 1]",
-      file: null,
-      embedUrl: null
-    },
-    {
-      moduleId: "mod2",
-      moduleNumber: 2,
-      title: "Service Discovery",
-      presenter: "Presenter: [Insert Presenter Name — Group Member 2]",
-      file: null,
-      embedUrl: null
-    },
-    {
-      moduleId: "mod3",
-      moduleNumber: 3,
-      title: "Communication (REST, gRPC, Message Queues, Sync vs. Async)",
-      presenter: "Presenter: [Insert Presenter Name — Group Member 3]",
-      file: null,
-      embedUrl: null
-    },
-    {
-      moduleId: "mod4",
-      moduleNumber: 4,
-      title: "Distributed Challenges (Latency, Consistency, CAP Theorem, Fault Tolerance)",
-      presenter: "Presenter: [Insert Presenter Name — Group Member 4]",
-      file: null,
-      embedUrl: null
-    }
+  const LESSON_SLIDES = [
+    { id: 1, title: "Monolith vs. Microservices", folder: "slides/module1", count: 20, ext: "webp" },
+    { id: 2, title: "Service Discovery", folder: "slides/module2", count: 5, ext: "webp" },
+    { id: 3, title: "Communication", folder: "slides/module3", count: 9, ext: "webp" },
+    { id: 4, title: "Distributed Challenges", folder: "slides/module4", count: 6, ext: "webp" }
   ];
+
+  const SLIDE_MEMORY_KEY = "lms_v1_last_slide";
+
+  const LESSON_PAGES = {
+    1: {
+      moduleId: "mod1",
+      objective: "Tell a monolith and microservices apart, and decide which one fits a system.",
+      inShort: [
+        "A monolith is one program: user interface, business logic, and database access live in one codebase and deploy as one unit.",
+        "It is like one restaurant kitchen — easy to coordinate, but a problem in the kitchen affects the whole restaurant.",
+        "Microservices split the app into small services (such as Products, Cart, Payment, or Orders), each with its own code and usually its own database.",
+        "Services talk over the network. You can scale, deploy, or lose one of them without taking the others down — like stalls in a food court.",
+        "Start with a monolith when the team is small or you need to launch quickly. Choose microservices when the system is large and parts must scale separately."
+      ],
+      checks: [
+        {
+          q: "What is a monolith?",
+          options: [
+            "Many small services, each with its own database",
+            "One unified application whose features live in one codebase and deploy together",
+            "A network that connects restaurant kitchens",
+            "A food court where each stall has its own staff"
+          ],
+          correct: 1,
+          why: "The slides define a monolith as a single, unified piece of software. All features live in one codebase and are deployed together as one unit."
+        },
+        {
+          q: "What happens in a monolith when you need to handle more checkout traffic?",
+          options: [
+            "Only the checkout feature scales",
+            "You scale the whole app",
+            "The payment service gets its own database",
+            "Nothing changes, because parts call each other with no delay"
+          ],
+          correct: 1,
+          why: "A monolith disadvantage is that it is hard to scale one feature. To handle more checkout traffic, you have to scale the whole app."
+        },
+        {
+          q: "When do the slides say you should choose microservices?",
+          options: [
+            "When the team is small and the app must launch quickly",
+            "When the system is large, teams are many, and parts must scale separately",
+            "When you want zero network calls between features",
+            "When one bug should be able to stop every feature"
+          ],
+          correct: 1,
+          why: "Choose microservices when the system is large, teams are many, and parts must scale separately. A common path is to start with a monolith and split later."
+        }
+      ]
+    },
+    2: {
+      moduleId: "mod2",
+      objective: "Explain how a service finds another service when addresses can change.",
+      inShort: [
+        "Service discovery lets different services automatically locate and identify one another.",
+        "It is needed because services may run on different servers, and their IP addresses and ports can change.",
+        "The three steps are Registration (a service registers its location), Discovery (another service asks for that location), and Connection (the requester uses the location to communicate).",
+        "This supports many instances, lets services move, helps find available instances, and cuts down manual connection setup."
+      ],
+      checks: [
+        {
+          q: "What is service discovery?",
+          options: [
+            "A way to deploy a monolith as one package",
+            "A mechanism that lets services automatically locate and identify one another",
+            "A message queue that sends email after an order",
+            "A rule that every service must share one database"
+          ],
+          correct: 1,
+          why: "The slides define service discovery as a mechanism in distributed systems that allows different services to automatically locate and identify one another."
+        },
+        {
+          q: "Which order matches the three steps on the slides?",
+          options: [
+            "Connection, then Registration, then Discovery",
+            "Discovery, then Connection, then Registration",
+            "Registration, then Discovery, then Connection",
+            "Registration, then Connection, then Discovery"
+          ],
+          correct: 2,
+          why: "A service registers its location, another service requests that location, and the requester then uses the location to communicate."
+        },
+        {
+          q: "Why is service discovery needed?",
+          options: [
+            "Because every service must use the same programming language",
+            "Because services may run on different servers and their IP addresses and ports can change",
+            "Because synchronous calls never wait for a response",
+            "Because a monolith has no database"
+          ],
+          correct: 1,
+          why: "Services may operate on different servers, their IP addresses and ports can change, and configuring those connections by hand becomes difficult."
+        }
+      ]
+    },
+    3: {
+      moduleId: "mod3",
+      objective: "Choose synchronous or asynchronous communication for a real exchange between services.",
+      inShort: [
+        "Communication is how microservices exchange information, send requests, and receive responses.",
+        "Synchronous communication means one service sends a request and waits for the response before continuing. Common technologies are REST API, HTTP/HTTPS, and gRPC.",
+        "In the checkout example, Order waits while Payment answers success or failure, then Order continues.",
+        "Asynchronous communication sends a message without waiting for an immediate response, often through a message broker. Common technologies are RabbitMQ, Apache Kafka, and message queues.",
+        "In the food-order example, Order announces that the order was placed, and Notification sends the email later. Order does not wait for that email."
+      ],
+      checks: [
+        {
+          q: "What happens in synchronous communication?",
+          options: [
+            "A service sends a message and keeps working without an immediate response",
+            "A service sends a request and waits for the other service to respond before continuing",
+            "A producer, a message broker, and a consumer share one database",
+            "Services never exchange information"
+          ],
+          correct: 1,
+          why: "Synchronous communication happens when one service sends a request and waits for another service to respond before continuing."
+        },
+        {
+          q: "In the online-purchase example, why is the payment call synchronous?",
+          options: [
+            "The Order Service waits for success or failure before it continues",
+            "The Notification Service sends the email with no waiting",
+            "A message broker stores the payment for later",
+            "The Payment Service never sends a response"
+          ],
+          correct: 0,
+          why: "Order sends a payment request, waits for the result, and continues based on whether payment succeeded or failed."
+        },
+        {
+          q: "Which point is an advantage of asynchronous communication on the slides?",
+          options: [
+            "The response is always immediate",
+            "Services must wait for each other",
+            "Services do not need to wait for one another",
+            "It is easier to track and debug than a direct request"
+          ],
+          correct: 2,
+          why: "Asynchronous advantages include not waiting, handling large numbers of messages, and letting services keep working independently. Responses may not be immediate, and messages can be harder to track."
+        }
+      ]
+    },
+    4: {
+      moduleId: "mod4",
+      objective: "Name common distributed-system challenges and the fix paired with each one.",
+      inShort: [
+        "Distributed systems are multiple independent computers or services working together. Coordinating them affects performance, reliability, and consistency.",
+        "Common challenges are network latency, service failure, data consistency, and security.",
+        "The slides pair network latency with caching and efficient communication, service failure with timeouts and retries, data consistency with synchronization and distributed transactions, and security with authentication and encryption.",
+        "These challenges matter because delays affect response times, failures must not bring down the whole application, data should stay consistent, and communication must be secured."
+      ],
+      checks: [
+        {
+          q: "Which four challenges do the slides list first?",
+          options: [
+            "Monolith, microservices, food court, and kitchen",
+            "Network latency, service failure, data consistency, and security",
+            "Registration, discovery, connection, and automation",
+            "REST, gRPC, RabbitMQ, and Kafka"
+          ],
+          correct: 1,
+          why: "The common-challenges slide lists network latency, service failure, data consistency, and security."
+        },
+        {
+          q: "Which solution does the slide pair with service failure?",
+          options: [
+            "Caching and efficient communication",
+            "Authentication and encryption",
+            "Timeouts and retries",
+            "Load balancing and horizontal scaling"
+          ],
+          correct: 2,
+          why: "On the problems-and-solutions slide, Service Failure is paired with timeouts and retries. Network latency uses caching, and security uses authentication and encryption."
+        },
+        {
+          q: "Why do these challenges matter for reliability?",
+          options: [
+            "Services must handle failures without bringing down the entire application",
+            "A monolith should always share one database",
+            "Messages must arrive before the request is sent",
+            "Every service should use a hardcoded IP address"
+          ],
+          correct: 0,
+          why: "The importance slide says reliability means services must handle failures without bringing down the entire application."
+        }
+      ]
+    }
+  };
 
   // ==========================================================================
   // COURSE MODULES & LESSON CONTENT (4 MODULES)
@@ -631,7 +814,7 @@
   }
 
   // ==========================================================================
-  // VERSIONED STORAGE & CORRUPTION GUARDS (SINGLE USER)
+  // VERSIONED STORAGE & CORRUPTION GUARDS (ONE RECORD PER STUDENT NUMBER)
   // ==========================================================================
   const STORAGE_VERSION = 1;
   const SESSION_KEY = "lms_v1_session";
@@ -976,7 +1159,22 @@
     simulator: createInitialSimulatorState(),
     currentSection: "dashboard",
     invalidRouteHash: "",
-    pptFallbackActive: {}
+    slideNav: null,
+    lessonUi: {
+      openId: null,
+      monolith: { split: false, crashed: null, spiked: false, feedback: "" },
+      discovery: {
+        registered: false,
+        discovered: false,
+        connected: false,
+        address: "10.0.1.8:8080",
+        moved: false,
+        feedback: ""
+      },
+      comm: { scene: "payment", feedback: "" },
+      challenges: { selected: null, matched: {}, feedback: "" },
+      checks: {}
+    }
   };
 
   function isCertificateUnlocked(progress) {
@@ -1224,14 +1422,27 @@
     const nextTitleEl = document.getElementById("dash-next-module-title");
     const nextDescEl = document.getElementById("dash-next-module-desc");
     const continueBtn = document.getElementById("continue-learning-btn");
+    const nextLessonBtn = document.getElementById("dash-next-lesson-btn");
     if (nextMod) {
       nextTitleEl.textContent = `Module ${nextMod.number}: ${nextMod.title}`;
       nextDescEl.textContent = nextMod.summary;
       continueBtn.textContent = stats.modulesDone === 0 ? "Start Learning" : "Continue Learning";
+      continueBtn.setAttribute("data-open-lesson", String(nextMod.number));
+      continueBtn.removeAttribute("data-goto");
+      if (nextLessonBtn) {
+        nextLessonBtn.setAttribute("data-open-lesson", String(nextMod.number));
+        nextLessonBtn.removeAttribute("data-goto");
+      }
     } else {
       nextTitleEl.textContent = "All 4 Modules Complete!";
-      nextDescEl.textContent = "Review any presentation deck or finish all 5 graded activities to unlock your certificate.";
+      nextDescEl.textContent = "Review any lesson deck or finish all 5 graded activities to unlock your certificate.";
       continueBtn.textContent = "Review Lessons";
+      continueBtn.removeAttribute("data-open-lesson");
+      continueBtn.setAttribute("data-goto", "lessons");
+      if (nextLessonBtn) {
+        nextLessonBtn.removeAttribute("data-open-lesson");
+        nextLessonBtn.setAttribute("data-goto", "lessons");
+      }
     }
 
     const remainingActs = stats.totalActivities - stats.activitiesDone;
@@ -1300,8 +1511,8 @@
             dom("button", {
               type: "button",
               className: "btn btn-sm btn-secondary",
-              text: "Lesson & PPT",
-              attrs: { "data-goto": "lessons" }
+              text: "Open Lesson",
+              attrs: { "data-open-lesson": String(mod.number) }
             })
           ])
         ])
@@ -1390,126 +1601,784 @@
     });
   }
 
-  function renderLessons() {
-    const list = document.getElementById("lessons-list");
-    clearNode(list);
+  function slideFilePath(slot, number) {
+    const padded = String(number).padStart(2, "0");
+    return slot.folder + "/" + padded + "." + slot.ext;
+  }
 
-    if (PRESENTATION_SLOTS.length === 0) {
-      list.appendChild(dom("div", { className: "empty-state", text: "No presentation slots configured." }));
+  function readSlideMemory() {
+    const res = safeStorageGet(SLIDE_MEMORY_KEY);
+    if (!res.ok || !res.value || typeof res.value !== "object") return {};
+    return res.value;
+  }
+
+  function rememberedSlide(slot) {
+    const mem = readSlideMemory();
+    const saved = Number(mem[String(slot.id)]);
+    if (Number.isInteger(saved) && saved >= 1 && saved <= slot.count) return saved;
+    return 1;
+  }
+
+  function rememberSlide(slot, number) {
+    const mem = readSlideMemory();
+    mem[String(slot.id)] = number;
+    safeStorageSet(SLIDE_MEMORY_KEY, mem);
+  }
+
+  function slidesPlaceholder(title) {
+    return dom("div", { className: "ppt-box" }, [
+      dom("div", { className: "ppt-placeholder" }, [
+        dom("span", { className: "ppt-badge", text: "Slides not available yet" }),
+        dom("h3", { text: title }),
+        dom("p", { text: "Slides not available yet" })
+      ])
+    ]);
+  }
+
+  function mountSlideViewer(host, slot) {
+    clearNode(host);
+    appState.slideNav = null;
+    if (!slot || !slot.count || !slot.folder || !slot.ext) {
+      host.appendChild(slidesPlaceholder(slot ? slot.title : "Lesson"));
       return;
     }
 
-    PRESENTATION_SLOTS.forEach((slot) => {
-      const mod = MODULES.find((m) => m.id === slot.moduleId);
-      if (!mod) return;
-      const done = appState.progress.completedModules.includes(slot.moduleId);
-      const src = slot.embedUrl || slot.file;
-      const isFallback = Boolean(appState.pptFallbackActive[slot.moduleId]);
+    let index = rememberedSlide(slot);
+    let unavailable = false;
 
-      const pptBox = dom("div", { className: `ppt-box ${src && !isFallback ? "has-embed" : ""}` });
+    const stage = dom("div", { className: "slide-stage" });
+    const img = dom("img", {
+      className: "slide-image",
+      alt: "",
+      attrs: { draggable: "false" }
+    });
+    const counter = dom("span", { className: "slide-counter", attrs: { "aria-live": "polite" } });
+    const fill = dom("span", { className: "slide-progress-fill" });
+    const jump = dom("select", {
+      className: "slide-jump",
+      attrs: { "aria-label": "Jump to a slide" }
+    });
+    for (let n = 1; n <= slot.count; n += 1) {
+      jump.appendChild(dom("option", { value: String(n), text: "Slide " + n }));
+    }
+    const prevBtn = dom("button", { type: "button", className: "btn btn-outline btn-sm", text: "Previous" });
+    const nextBtn = dom("button", { type: "button", className: "btn btn-outline btn-sm", text: "Next" });
+    const fsBtn = dom("button", { type: "button", className: "btn btn-ghost btn-sm", text: "Fullscreen" });
 
-      if (!src) {
-        pptBox.appendChild(
-          dom("div", { className: "ppt-placeholder" }, [
-            dom("span", { className: "ppt-badge", text: "Presentation Coming Soon" }),
-            dom("h3", { text: `Module ${slot.moduleNumber}: ${slot.title}` }),
-            dom("p", { text: slot.presenter }),
-            dom("p", { className: "ppt-slot-hint" }, [
-              "16:9 Slide Deck Placeholder • Set ",
-              dom("code", { text: "file" }),
-              " or ",
-              dom("code", { text: "embedUrl" }),
-              " in ",
-              dom("code", { text: "app.js" })
-            ])
-          ])
-        );
-      } else if (isFallback) {
-        pptBox.appendChild(
-          dom("div", { className: "ppt-fallback" }, [
-            dom("span", { className: "ppt-badge", text: "Viewer Unavailable" }),
-            dom("h3", { text: `Module ${slot.moduleNumber} Slides` }),
-            dom("p", {
-              text: "This presentation file may be missing from /slides or blocked from embedding inside an iframe by the host."
-            }),
-            dom("a", {
-              className: "btn btn-emerald btn-sm",
-              href: src,
-              target: "_blank",
-              rel: "noopener noreferrer",
-              text: "Open slides in new tab ↗"
-            })
-          ])
-        );
-      } else {
-        const iframe = dom("iframe", {
-          src: src,
-          title: `${slot.title} Presentation`,
-          attrs: { allowfullscreen: "true" }
-        });
-        iframe.addEventListener("error", () => {
-          appState.pptFallbackActive[slot.moduleId] = true;
-          renderLessons();
-        });
-        pptBox.appendChild(iframe);
+    stage.appendChild(img);
+    host.appendChild(
+      dom("div", { className: "slide-viewer" }, [
+        stage,
+        dom("div", { className: "slide-progress", attrs: { "aria-hidden": "true" } }, [fill]),
+        dom("div", { className: "slide-controls" }, [
+          prevBtn,
+          counter,
+          nextBtn,
+          jump,
+          fsBtn
+        ])
+      ])
+    );
+
+    function showMissing() {
+      unavailable = true;
+      appState.slideNav = null;
+      clearNode(host);
+      host.appendChild(slidesPlaceholder(slot.title));
+    }
+
+    function preload(number) {
+      if (number < 1 || number > slot.count) return;
+      const pre = new Image();
+      pre.src = slideFilePath(slot, number);
+    }
+
+    function paint() {
+      if (unavailable) return;
+      img.alt = "Lesson " + slot.id + ", slide " + index + " of " + slot.count;
+      img.src = slideFilePath(slot, index);
+      counter.textContent = "Slide " + index + " of " + slot.count;
+      fill.style.width = Math.round((index / slot.count) * 100) + "%";
+      jump.value = String(index);
+      prevBtn.disabled = index <= 1;
+      nextBtn.disabled = index >= slot.count;
+      rememberSlide(slot, index);
+      preload(index + 1);
+    }
+
+    function go(nextIndex) {
+      if (unavailable) return;
+      const clamped = Math.max(1, Math.min(slot.count, nextIndex));
+      if (clamped === index) return;
+      index = clamped;
+      paint();
+    }
+
+    img.addEventListener("error", showMissing);
+    prevBtn.addEventListener("click", () => go(index - 1));
+    nextBtn.addEventListener("click", () => go(index + 1));
+    jump.addEventListener("change", () => go(Number(jump.value)));
+    const viewer = stage.parentElement;
+    fsBtn.addEventListener("click", () => {
+      if (document.fullscreenElement === viewer) {
+        if (document.exitFullscreen) document.exitFullscreen();
+      } else if (viewer.requestFullscreen) {
+        viewer.requestFullscreen();
       }
+    });
 
-      const captionRow = dom("div", { className: "ppt-caption-row" }, [
-        dom("span", { text: "16:9 Presentation Viewer" }),
-        src
-          ? dom("div", { className: "activity-controls" }, [
-              !isFallback
-                ? dom("button", {
-                    type: "button",
-                    className: "btn btn-ghost btn-sm",
-                    text: "Iframe blocked?",
-                    on: {
-                      click: () => {
-                        appState.pptFallbackActive[slot.moduleId] = true;
-                        renderLessons();
-                      }
-                    }
-                  })
-                : null,
-              dom("a", {
-                href: src,
-                target: "_blank",
-                rel: "noopener noreferrer",
-                text: "Open in new tab ↗"
-              })
-            ])
-          : dom("span", null, ["Slot ID: ", dom("code", { text: slot.moduleId })])
+    let touchStartX = 0;
+    stage.addEventListener(
+      "touchstart",
+      (event) => {
+        if (!event.changedTouches || !event.changedTouches[0]) return;
+        touchStartX = event.changedTouches[0].clientX;
+      },
+      { passive: true }
+    );
+    stage.addEventListener(
+      "touchend",
+      (event) => {
+        if (!event.changedTouches || !event.changedTouches[0]) return;
+        const delta = event.changedTouches[0].clientX - touchStartX;
+        if (Math.abs(delta) < 40) return;
+        if (delta < 0) go(index + 1);
+        else go(index - 1);
+      },
+      { passive: true }
+    );
+
+    appState.slideNav = {
+      prev: () => go(index - 1),
+      next: () => go(index + 1)
+    };
+    paint();
+  }
+
+  const STORE_PARTS = ["Products", "Cart", "Payment", "Orders", "Delivery"];
+  const CHALLENGE_PAIRS = [
+    { id: "latency", problem: "Network latency", solution: "Caching and efficient communication" },
+    { id: "failure", problem: "Service failure", solution: "Timeouts and retries" },
+    { id: "consistency", problem: "Data consistency", solution: "Synchronization and distributed transactions" },
+    { id: "security", problem: "Security", solution: "Authentication and encryption" }
+  ];
+
+  function feedbackLine(text, tone) {
+    return dom("p", {
+      className: "try-feedback " + (tone || ""),
+      attrs: { role: "status" },
+      text: text
+    });
+  }
+
+  function paintMonolith(host) {
+    clearNode(host);
+    const state = appState.lessonUi.monolith;
+    const parts = STORE_PARTS.map((name) => {
+      const down = state.crashed === name;
+      const hot = state.spiked && name === "Payment";
+      const classes = ["store-part"];
+      if (down) classes.push("is-down");
+      if (hot && state.split) classes.push("is-scaled");
+      const bits = [dom("strong", { text: name })];
+      if (state.split) bits.push(dom("span", { className: "store-db", text: name + " DB" }));
+      if (down) bits.push(dom("span", { className: "store-flag", text: "Down" }));
+      if (hot && state.split) bits.push(dom("span", { className: "store-flag flag-scale", text: "Scaled" }));
+      return dom("div", { className: classes.join(" ") }, bits);
+    });
+
+    let board;
+    if (!state.split) {
+      const monoClass = "store-monolith" + (state.crashed ? " is-down" : "") + (state.spiked ? " is-scaled" : "");
+      const notes = [dom("span", { className: "store-db", text: "One shared database" })];
+      if (state.crashed) notes.push(dom("span", { className: "store-flag", text: "Whole store is down" }));
+      if (state.spiked) notes.push(dom("span", { className: "store-flag flag-scale", text: "Scaling the whole app" }));
+      board = dom("div", { className: monoClass }, [
+        dom("p", { className: "store-kicker", text: "Online store — one application" }),
+        dom("div", { className: "store-parts" }, parts),
+        dom("div", { className: "store-notes" }, notes)
+      ]);
+    } else {
+      board = dom("div", { className: "store-services" }, [
+        dom("p", { className: "store-kicker", text: "Online store — independent services" }),
+        dom("div", { className: "store-parts" }, parts)
+      ]);
+    }
+
+    const crashSelect = dom("select", { className: "slide-jump", attrs: { "aria-label": "Feature to crash" } });
+    STORE_PARTS.forEach((name) => {
+      crashSelect.appendChild(dom("option", { value: name, text: name }));
+    });
+    if (state.crashed) crashSelect.value = state.crashed;
+
+    host.appendChild(
+      dom("section", { className: "card lesson-block" }, [
+        dom("h3", { text: "Try it: Break the Monolith" }),
+        dom("p", {
+          className: "muted",
+          text: "Start with one online store. Split it, crash a feature, or send a checkout traffic spike. This activity is ungraded."
+        }),
+        board,
+        dom("div", { className: "slide-controls" }, [
+          dom("button", {
+            type: "button",
+            className: "btn btn-emerald btn-sm",
+            text: state.split ? "Put the monolith back" : "Split into microservices",
+            on: {
+              click: () => {
+                state.split = !state.split;
+                state.feedback = state.split
+                  ? "Split. Each service does one job and has its own database, like stalls in a food court. They work together over the network."
+                  : "Back to one program. Products, Cart, Payment, Orders, and Delivery share one codebase and one database, like one restaurant kitchen.";
+                paintMonolith(host);
+              }
+            }
+          }),
+          crashSelect,
+          dom("button", {
+            type: "button",
+            className: "btn btn-outline btn-sm",
+            text: "Crash a feature",
+            on: {
+              click: () => {
+                state.crashed = crashSelect.value;
+                state.feedback = state.split
+                  ? state.crashed + " is down. Fault isolation: the other services keep running."
+                  : state.crashed + " failed inside the monolith. One bug can bring down the entire system, so the whole store is down.";
+                paintMonolith(host);
+              }
+            }
+          }),
+          dom("button", {
+            type: "button",
+            className: "btn btn-outline btn-sm",
+            text: "Traffic spike on checkout",
+            on: {
+              click: () => {
+                state.spiked = true;
+                state.feedback = state.split
+                  ? "Checkout traffic spiked. Independent scaling: only Payment grows. Products, Cart, Orders, and Delivery stay the same size."
+                  : "Checkout traffic spiked. In a monolith you cannot scale one feature, so the whole app has to scale.";
+                paintMonolith(host);
+              }
+            }
+          }),
+          dom("button", {
+            type: "button",
+            className: "btn btn-ghost btn-sm",
+            text: "Clear crash and spike",
+            on: {
+              click: () => {
+                state.crashed = null;
+                state.spiked = false;
+                state.feedback = "The store is healthy again. Split it or leave it as one application and try another action.";
+                paintMonolith(host);
+              }
+            }
+          })
+        ]),
+        state.feedback ? feedbackLine(state.feedback, "tone-info") : null
+      ])
+    );
+  }
+
+  function paintDiscovery(host) {
+    clearNode(host);
+    const state = appState.lessonUi.discovery;
+    const stepCard = (label, detail, done) =>
+      dom("div", { className: "discover-step" + (done ? " is-done" : "") }, [
+        dom("strong", { text: label }),
+        dom("span", { text: detail })
       ]);
 
-      list.appendChild(
-        dom("article", { className: "card lesson-card" }, [
-          dom("div", { className: "lesson-info" }, [
-            dom("div", { className: "module-card-top" }, [
-              dom("div", null, [
-                dom("p", { className: "eyebrow", text: `Module ${slot.moduleNumber}` }),
-                dom("h2", { text: mod.title })
-              ]),
-              dom("span", {
-                className: `pill ${done ? "pill-success" : "pill-warning"}`,
-                text: done ? "✓ Completed" : "Pending"
+    host.appendChild(
+      dom("section", { className: "card lesson-block" }, [
+        dom("h3", { text: "Try it: Register, Discover, Connect" }),
+        dom("p", {
+          className: "muted",
+          text: "The Order service needs Payment, but it does not know the address. Follow the three steps from the slides. This activity is ungraded."
+        }),
+        dom("div", { className: "discover-board" }, [
+          stepCard(
+            "Payment service",
+            state.moved ? "Moved to a new server" : "Running on its own server",
+            state.registered
+          ),
+          stepCard(
+            "Registry",
+            state.registered ? "Location on file: " + state.address : "No location registered yet",
+            state.registered
+          ),
+          stepCard(
+            "Order service",
+            state.connected
+              ? "Connected to " + state.address
+              : state.discovered
+                ? "Learned " + state.address + ", not connected yet"
+                : "Looking for Payment",
+            state.connected
+          )
+        ]),
+        dom("div", { className: "slide-controls" }, [
+          dom("button", {
+            type: "button",
+            className: "btn btn-emerald btn-sm",
+            text: "1. Registration",
+            on: {
+              click: () => {
+                state.registered = true;
+                state.discovered = false;
+                state.connected = false;
+                state.feedback = "Registration: Payment registered its location (" + state.address + ").";
+                paintDiscovery(host);
+              }
+            }
+          }),
+          dom("button", {
+            type: "button",
+            className: "btn btn-outline btn-sm",
+            text: "2. Discovery",
+            on: {
+              click: () => {
+                if (!state.registered) {
+                  state.feedback = "Discovery needs a location first. A service registers its location, then another service can request it.";
+                } else {
+                  state.discovered = true;
+                  state.connected = false;
+                  state.feedback = "Discovery: Order requested Payment's location and received " + state.address + ".";
+                }
+                paintDiscovery(host);
+              }
+            }
+          }),
+          dom("button", {
+            type: "button",
+            className: "btn btn-outline btn-sm",
+            text: "3. Connection",
+            on: {
+              click: () => {
+                if (!state.discovered) {
+                  state.feedback = "Connection uses the location from discovery. Register, then discover, then connect.";
+                } else {
+                  state.connected = true;
+                  state.feedback = "Connection: Order uses " + state.address + " to communicate with Payment.";
+                }
+                paintDiscovery(host);
+              }
+            }
+          }),
+          dom("button", {
+            type: "button",
+            className: "btn btn-ghost btn-sm",
+            text: "Change the IP address",
+            on: {
+              click: () => {
+                state.address = state.address === "10.0.1.8:8080" ? "10.0.9.4:9090" : "10.0.1.8:8080";
+                state.moved = true;
+                state.discovered = false;
+                state.connected = false;
+                state.feedback = state.registered
+                  ? "The IP and port changed to " + state.address + ". Registration was updated. Discover again — a saved old address would miss the service."
+                  : "Payment moved to " + state.address + ". Register that new location before anyone can discover it.";
+                paintDiscovery(host);
+              }
+            }
+          })
+        ]),
+        state.feedback ? feedbackLine(state.feedback, "tone-info") : null
+      ])
+    );
+  }
+
+  function paintComm(host) {
+    clearNode(host);
+    const state = appState.lessonUi.comm;
+    const scenes = {
+      payment: {
+        title: "Buying something online",
+        steps: [
+          "Order Service sends a payment request.",
+          "Payment Service receives it.",
+          "Order Service waits for the result.",
+          "Payment responds: success or failure.",
+          "Order continues based on that response."
+        ],
+        correct: "sync"
+      },
+      email: {
+        title: "Ordering food online",
+        steps: [
+          "Order Service receives the order.",
+          "It sends a message that the order was placed.",
+          "Notification Service receives the message.",
+          "Notification sends the email.",
+          "Order does not wait for the email."
+        ],
+        correct: "async"
+      }
+    };
+    const scene = scenes[state.scene] || scenes.payment;
+
+    host.appendChild(
+      dom("section", { className: "card lesson-block" }, [
+        dom("h3", { text: "Try it: Wait or Don't Wait" }),
+        dom("p", {
+          className: "muted",
+          text: "Pick the scene, then choose the communication type from the slides. Feedback is instant and ungraded."
+        }),
+        dom("div", { className: "slide-controls" }, [
+          dom("button", {
+            type: "button",
+            className: "btn btn-sm " + (state.scene === "payment" ? "btn-emerald" : "btn-outline"),
+            text: "Payment request",
+            on: {
+              click: () => {
+                state.scene = "payment";
+                state.feedback = "";
+                paintComm(host);
+              }
+            }
+          }),
+          dom("button", {
+            type: "button",
+            className: "btn btn-sm " + (state.scene === "email" ? "btn-emerald" : "btn-outline"),
+            text: "Order notification",
+            on: {
+              click: () => {
+                state.scene = "email";
+                state.feedback = "";
+                paintComm(host);
+              }
+            }
+          })
+        ]),
+        dom("div", { className: "comm-scene" }, [
+          dom("h4", { text: scene.title }),
+          dom(
+            "ol",
+            { className: "comm-steps" },
+            scene.steps.map((step) => dom("li", { text: step }))
+          ),
+          dom("div", { className: "comm-flow", attrs: { "aria-hidden": "true" } }, [
+            dom("span", { className: "comm-node", text: state.scene === "payment" ? "Order" : "Order" }),
+            dom("span", { className: "comm-arrow", text: state.scene === "payment" ? "request, then wait" : "message, no wait" }),
+            dom("span", { className: "comm-node", text: state.scene === "payment" ? "Payment" : "Message broker" }),
+            state.scene === "email" ? dom("span", { className: "comm-arrow", text: "later" }) : null,
+            state.scene === "email" ? dom("span", { className: "comm-node", text: "Notification" }) : null
+          ])
+        ]),
+        dom("div", { className: "slide-controls" }, [
+          dom("button", {
+            type: "button",
+            className: "btn btn-outline btn-sm",
+            text: "This is synchronous",
+            on: {
+              click: () => {
+                if (scene.correct === "sync") {
+                  state.feedback =
+                    "Right. Order sends a request and waits for Payment before continuing. The slides name REST API, HTTP/HTTPS, and gRPC for this style.";
+                } else {
+                  state.feedback =
+                    "This scene is asynchronous. Order sends a message and does not wait for the email. The slides name RabbitMQ, Apache Kafka, and message queues.";
+                }
+                paintComm(host);
+              }
+            }
+          }),
+          dom("button", {
+            type: "button",
+            className: "btn btn-outline btn-sm",
+            text: "This is asynchronous",
+            on: {
+              click: () => {
+                if (scene.correct === "async") {
+                  state.feedback =
+                    "Right. Order does not wait for the notification. A message goes out, and Notification sends the email later.";
+                } else {
+                  state.feedback =
+                    "This scene is synchronous. Order must wait for success or failure before it continues. If Payment is slow or down, Order is affected.";
+                }
+                paintComm(host);
+              }
+            }
+          })
+        ]),
+        state.feedback ? feedbackLine(state.feedback, "tone-info") : null
+      ])
+    );
+  }
+
+  function paintChallenges(host) {
+    clearNode(host);
+    const state = appState.lessonUi.challenges;
+    if (!state.order) state.order = shuffleArray(CHALLENGE_PAIRS.map((pair) => pair.id));
+    const byId = {};
+    CHALLENGE_PAIRS.forEach((pair) => {
+      byId[pair.id] = pair;
+    });
+
+    host.appendChild(
+      dom("section", { className: "card lesson-block" }, [
+        dom("h3", { text: "Try it: Pair the Fix" }),
+        dom("p", {
+          className: "muted",
+          text: "Select a problem, then select the solution the slides pair with it. Ungraded, with instant feedback."
+        }),
+        dom("div", { className: "pair-columns" }, [
+          dom("div", null, [
+            dom("p", { className: "card-micro-label", text: "Problems" }),
+            dom(
+              "div",
+              { className: "pair-list" },
+              CHALLENGE_PAIRS.map((pair) => {
+                const done = Boolean(state.matched[pair.id]);
+                return dom("button", {
+                  type: "button",
+                  className:
+                    "pair-btn" +
+                    (state.selected === pair.id ? " is-selected" : "") +
+                    (done ? " is-done" : ""),
+                  text: done ? pair.problem + " → " + pair.solution : pair.problem,
+                  disabled: done,
+                  on: {
+                    click: () => {
+                      state.selected = pair.id;
+                      state.feedback = "Now choose the solution for " + pair.problem + ".";
+                      paintChallenges(host);
+                    }
+                  }
+                });
               })
-            ]),
-            dom("p", { className: "lesson-presenter", text: slot.presenter }),
-            dom("p", { className: "lesson-detail", text: mod.lessonDetail }),
-            buildTakeawaysBox(mod.keyTakeaways),
-            dom("div", { className: "module-card-actions lesson-actions-spaced" }, [
-              dom("button", {
-                type: "button",
-                className: `btn btn-sm ${done ? "btn-outline" : "btn-success"}`,
-                text: done ? "Undo Complete" : "Mark Module Complete",
-                attrs: { "data-toggle-module": mod.id }
-              })
-            ])
+            )
           ]),
-          dom("div", null, [pptBox, captionRow])
+          dom("div", null, [
+            dom("p", { className: "card-micro-label", text: "Solutions" }),
+            dom(
+              "div",
+              { className: "pair-list" },
+              state.order.map((id) => {
+                const pair = byId[id];
+                const used = Boolean(state.matched[id]);
+                return dom("button", {
+                  type: "button",
+                  className: "pair-btn" + (used ? " is-done" : ""),
+                  text: pair.solution,
+                  disabled: used,
+                  on: {
+                    click: () => {
+                      if (!state.selected) {
+                        state.feedback = "Select a problem first, then its solution.";
+                      } else if (state.selected === id) {
+                        state.matched[id] = true;
+                        state.feedback = "Matched. The slides pair " + pair.problem + " with " + pair.solution + ".";
+                        state.selected = null;
+                      } else {
+                        const wanted = byId[state.selected];
+                        state.feedback =
+                          "Not that pair. " + wanted.problem + " is matched with " + wanted.solution + ".";
+                      }
+                      paintChallenges(host);
+                    }
+                  }
+                });
+              })
+            )
+          ])
+        ]),
+        dom("button", {
+          type: "button",
+          className: "btn btn-ghost btn-sm",
+          text: "Reset pairs",
+          on: {
+            click: () => {
+              state.selected = null;
+              state.matched = {};
+              state.order = shuffleArray(CHALLENGE_PAIRS.map((pair) => pair.id));
+              state.feedback = "Pairs cleared. Match each problem with the solution from the slide.";
+              paintChallenges(host);
+            }
+          }
+        }),
+        state.feedback ? feedbackLine(state.feedback, "tone-info") : null
+      ])
+    );
+  }
+
+  function paintChecks(host, page) {
+    clearNode(host);
+    const saved = appState.lessonUi.checks[page.moduleId] || {};
+    host.appendChild(
+      dom("section", { className: "card lesson-block" }, [
+        dom("h3", { text: "Check yourself" }),
+        dom("p", { className: "muted", text: "Two or three questions from this lesson's slides. Ungraded, with instant feedback." }),
+        dom(
+          "div",
+          { className: "check-list" },
+          page.checks.map((item, qIndex) => {
+            const picked = saved[qIndex];
+            const answered = Number.isInteger(picked);
+            return dom("fieldset", { className: "check-question" }, [
+              dom("legend", { text: qIndex + 1 + ". " + item.q }),
+              dom(
+                "div",
+                { className: "check-options" },
+                item.options.map((option, optIndex) => {
+                  let mark = "";
+                  if (answered && optIndex === item.correct) mark = " is-correct";
+                  else if (answered && optIndex === picked) mark = " is-wrong";
+                  return dom("button", {
+                    type: "button",
+                    className: "check-option" + mark,
+                    text: option,
+                    on: {
+                      click: () => {
+                        if (!appState.lessonUi.checks[page.moduleId]) appState.lessonUi.checks[page.moduleId] = {};
+                        appState.lessonUi.checks[page.moduleId][qIndex] = optIndex;
+                        paintChecks(host, page);
+                      }
+                    }
+                  });
+                })
+              ),
+              answered
+                ? feedbackLine(
+                    (picked === item.correct ? "Correct. " : "Not quite. ") + item.why,
+                    picked === item.correct ? "tone-ok" : "tone-bad"
+                  )
+                : null
+            ]);
+          })
+        )
+      ])
+    );
+  }
+
+  function renderLessonCatalog(list) {
+    appState.slideNav = null;
+    if (LESSON_SLIDES.length === 0) {
+      list.appendChild(dom("div", { className: "empty-state", text: "No lessons configured." }));
+      return;
+    }
+    const grid = dom("div", { className: "lesson-catalog" });
+    LESSON_SLIDES.forEach((slot) => {
+      const page = LESSON_PAGES[slot.id];
+      const done = page && appState.progress.completedModules.includes(page.moduleId);
+      grid.appendChild(
+        dom("article", { className: "card lesson-catalog-card" }, [
+          dom("p", { className: "eyebrow", text: "Lesson " + slot.id }),
+          dom("h2", { text: slot.title }),
+          dom("p", { className: "muted", text: page ? page.objective : "" }),
+          dom("p", { className: "small-meta muted", text: slot.count + " slides" }),
+          dom("div", { className: "module-card-actions" }, [
+            dom("span", {
+              className: "pill " + (done ? "pill-success" : "pill-warning"),
+              text: done ? "✓ Completed" : "Not complete"
+            }),
+            dom("button", {
+              type: "button",
+              className: "btn btn-emerald btn-sm",
+              text: "Open lesson",
+              attrs: { "data-open-lesson": String(slot.id) }
+            })
+          ])
         ])
       );
     });
+    list.appendChild(grid);
+  }
+
+  function renderLessonDetail(list, slot) {
+    const page = LESSON_PAGES[slot.id];
+    const mod = page ? MODULES.find((item) => item.id === page.moduleId) : null;
+    const done = mod ? appState.progress.completedModules.includes(mod.id) : false;
+    const prev = LESSON_SLIDES.find((item) => item.id === slot.id - 1);
+    const next = LESSON_SLIDES.find((item) => item.id === slot.id + 1);
+    const viewerHost = dom("div", { className: "lesson-viewer-slot" });
+    const tryHost = dom("div", { className: "lesson-try-slot" });
+    const checkHost = dom("div", { className: "lesson-check-slot" });
+
+    list.appendChild(
+      dom("article", { className: "lesson-page" }, [
+        dom("div", { className: "lesson-page-top" }, [
+          dom("button", {
+            type: "button",
+            className: "btn btn-ghost btn-sm",
+            text: "← All lessons",
+            on: {
+              click: () => {
+                appState.lessonUi.openId = null;
+                renderLessons();
+              }
+            }
+          }),
+          dom("span", {
+            className: "pill " + (done ? "pill-success" : "pill-warning"),
+            text: done ? "✓ Completed" : "Not complete"
+          })
+        ]),
+        dom("header", { className: "lesson-page-head" }, [
+          dom("p", { className: "eyebrow", text: "Lesson " + slot.id }),
+          dom("h2", { text: slot.title }),
+          dom("p", { className: "lesson-objective", text: page ? page.objective : "" })
+        ]),
+        viewerHost,
+        dom("section", { className: "card lesson-block" }, [
+          dom("h3", { text: "In short" }),
+          dom(
+            "ul",
+            { className: "in-short-list" },
+            (page ? page.inShort : []).map((point) => dom("li", { text: point }))
+          )
+        ]),
+        tryHost,
+        checkHost,
+        dom("div", { className: "lesson-footer" }, [
+          prev
+            ? dom("button", {
+                type: "button",
+                className: "btn btn-outline",
+                text: "← Previous lesson",
+                attrs: { "data-open-lesson": String(prev.id) }
+              })
+            : dom("span", { className: "lesson-footer-spacer" }),
+          mod
+            ? dom("button", {
+                type: "button",
+                className: "btn " + (done ? "btn-outline" : "btn-success"),
+                text: done ? "Mark lesson as incomplete" : "Mark lesson as complete",
+                attrs: { "data-toggle-module": mod.id }
+              })
+            : null,
+          next
+            ? dom("button", {
+                type: "button",
+                className: "btn btn-emerald",
+                text: "Next lesson →",
+                attrs: { "data-open-lesson": String(next.id) }
+              })
+            : dom("span", { className: "lesson-footer-spacer" })
+        ])
+      ])
+    );
+
+    mountSlideViewer(viewerHost, slot);
+    if (slot.id === 1) paintMonolith(tryHost);
+    else if (slot.id === 2) paintDiscovery(tryHost);
+    else if (slot.id === 3) paintComm(tryHost);
+    else if (slot.id === 4) paintChallenges(tryHost);
+    if (page) paintChecks(checkHost, page);
+  }
+
+  function renderLessons() {
+    const list = document.getElementById("lessons-list");
+    clearNode(list);
+    const openId = appState.lessonUi.openId;
+    const slot = LESSON_SLIDES.find((item) => item.id === openId);
+    if (!slot) {
+      renderLessonCatalog(list);
+      return;
+    }
+    renderLessonDetail(list, slot);
   }
 
   // ==========================================================================
@@ -2350,7 +3219,7 @@
             {
               className: "crayon-cert",
               role: "region",
-              attrs: { "aria-label": `Certificate of Completion for ${USER.name}` }
+              attrs: { "aria-label": "Certificate of Completion for " + (appState.student ? appState.student.name : "student") }
             },
             [
               buildCrayonCertificateSvg(),
@@ -2364,7 +3233,7 @@
                   dom("p", { className: "crayon-subtitle", text: "This certificate proudly goes to" })
                 ]),
                 dom("div", { className: "crayon-name-wrap" }, [
-                  dom("div", { className: "crayon-student-name", text: USER.name }),
+                  dom("div", { className: "crayon-student-name", text: appState.student ? appState.student.name : "" }),
                   wavyUnderline
                 ]),
                 dom("div", null, [
@@ -3383,49 +4252,65 @@
   }
 
   function showAuthenticatedApp(student) {
-    appState.student = student;
-    loadStudentData(student);
+    const session = readSession(student);
+    if (!session) {
+      safeStorageRemove(SESSION_KEY);
+      showLoginScreen();
+      return;
+    }
+
+    appState.student = session;
+    loadStudentData(session);
 
     document.getElementById("login-view").classList.add("hidden");
     document.getElementById("app-shell").classList.remove("hidden");
 
     const initials =
-      USER.name
+      session.name
         .split(/\s+/)
         .filter(Boolean)
         .slice(0, 2)
-        .map((w) => w[0].toUpperCase())
+        .map((word) => word[0].toUpperCase())
         .join("") || "ST";
 
-    document.getElementById("display-name").textContent = USER.name;
-    document.getElementById("display-id").textContent = USER.studentNumber;
+    document.getElementById("display-name").textContent = session.name;
+    document.getElementById("display-id").textContent = session.studentNumber;
     document.getElementById("student-avatar").textContent = initials;
 
     const dashGreeting = document.getElementById("dash-greeting");
-    if (dashGreeting) dashGreeting.textContent = `Welcome, ${USER.name}`;
+    if (dashGreeting) dashGreeting.textContent = "Welcome, " + firstNameOf(session.name) + "!";
 
     const sideName = document.getElementById("side-student-name");
     const sideId = document.getElementById("side-student-id");
     const sideAvatar = document.getElementById("side-avatar");
-    if (sideName) sideName.textContent = USER.name;
-    if (sideId) sideId.textContent = USER.studentNumber;
+    if (sideName) sideName.textContent = session.name;
+    if (sideId) sideId.textContent = session.studentNumber;
     if (sideAvatar) sideAvatar.textContent = initials;
 
     handleHashRoute();
   }
+
+  let resetLoginTouch = function () {};
 
   function showLoginScreen() {
     clearSimulatorTimers();
     appState.student = null;
     document.getElementById("app-shell").classList.add("hidden");
     document.getElementById("login-view").classList.remove("hidden");
-    const submitBtn = document.getElementById("login-submit-btn");
-    if (submitBtn) submitBtn.disabled = false;
+    const nameInput = document.getElementById("full-name");
     const numInput = document.getElementById("student-number");
-    if (numInput) {
-      numInput.value = "";
-      numInput.focus();
-    }
+    const nameError = document.getElementById("name-error");
+    const numberError = document.getElementById("number-error");
+    const submitBtn = document.getElementById("login-submit-btn");
+    if (nameInput) nameInput.value = "";
+    if (numInput) numInput.value = "";
+    if (nameError) nameError.textContent = "";
+    if (numberError) numberError.textContent = "";
+    if (nameInput) nameInput.removeAttribute("aria-invalid");
+    if (numInput) numInput.removeAttribute("aria-invalid");
+    if (submitBtn) submitBtn.disabled = true;
+    resetLoginTouch();
+    if (nameInput) nameInput.focus();
   }
 
   // ==========================================================================
@@ -3453,27 +4338,94 @@
       });
     }
 
-    // Single-user student number login
     const loginForm = document.getElementById("login-form");
-    const loginError = document.getElementById("login-error");
+    const nameInput = document.getElementById("full-name");
+    const numberInput = document.getElementById("student-number");
+    const nameError = document.getElementById("name-error");
+    const numberError = document.getElementById("number-error");
     const submitBtn = document.getElementById("login-submit-btn");
+    const loginTouched = { name: false, number: false };
+
+    function currentName() {
+      return normalizeFullName(nameInput.value);
+    }
+
+    function currentNumber() {
+      return numberInput.value.trim();
+    }
+
+    function refreshLoginForm() {
+      const name = currentName();
+      const studentNumber = currentNumber();
+      const nameOk = isValidFullName(name);
+      const numberOk = isValidStudentNumber(studentNumber);
+
+      if (loginTouched.name && !nameOk) {
+        nameError.textContent = "Please enter your full name (letters only, 2-40 characters).";
+        nameInput.setAttribute("aria-invalid", "true");
+      } else {
+        nameError.textContent = "";
+        nameInput.removeAttribute("aria-invalid");
+      }
+
+      if (loginTouched.number && !numberOk) {
+        numberError.textContent = "Use the format 2024-00001 (4 digits, a hyphen, then 5 digits).";
+        numberInput.setAttribute("aria-invalid", "true");
+      } else {
+        numberError.textContent = "";
+        numberInput.removeAttribute("aria-invalid");
+      }
+
+      submitBtn.disabled = !(nameOk && numberOk);
+    }
+
+    resetLoginTouch = function () {
+      loginTouched.name = false;
+      loginTouched.number = false;
+      if (nameError) nameError.textContent = "";
+      if (numberError) numberError.textContent = "";
+      if (nameInput) nameInput.removeAttribute("aria-invalid");
+      if (numberInput) numberInput.removeAttribute("aria-invalid");
+      if (submitBtn) submitBtn.disabled = true;
+    };
+
+    nameInput.addEventListener("input", () => {
+      loginTouched.name = true;
+      refreshLoginForm();
+    });
+    numberInput.addEventListener("input", () => {
+      loginTouched.number = true;
+      refreshLoginForm();
+    });
+    nameInput.addEventListener("blur", () => {
+      const formatted = currentName();
+      if (formatted && nameInput.value !== formatted) nameInput.value = formatted;
+      if (nameInput.value.trim() !== "") loginTouched.name = true;
+      refreshLoginForm();
+    });
+    numberInput.addEventListener("blur", () => {
+      if (numberInput.value.trim() !== "") loginTouched.number = true;
+      refreshLoginForm();
+    });
 
     loginForm.addEventListener("submit", (e) => {
       e.preventDefault();
-      if (submitBtn.disabled) return;
-      const entered = document.getElementById("student-number").value.trim();
+      loginTouched.name = true;
+      loginTouched.number = true;
+      const name = currentName();
+      const studentNumber = currentNumber();
+      nameInput.value = name;
+      refreshLoginForm();
+      if (submitBtn.disabled || !isValidFullName(name) || !isValidStudentNumber(studentNumber)) return;
 
-      if (entered !== USER.studentNumber) {
-        loginError.textContent = "Student number not found. Please try again.";
+      const session = { version: STORAGE_VERSION, name: name, studentNumber: studentNumber };
+      if (!safeStorageSet(SESSION_KEY, session)) {
+        nameError.textContent = "";
+        numberError.textContent = "Could not save this login in the browser. Check that site storage is allowed, then try again.";
         return;
       }
-
-      submitBtn.disabled = true;
-      loginError.textContent = "";
-      const session = { version: STORAGE_VERSION, studentNumber: USER.studentNumber };
-      safeStorageSet(SESSION_KEY, session);
       showAuthenticatedApp(session);
-      showToast(`Welcome, ${USER.name}!`);
+      showToast("Welcome, " + firstNameOf(name) + "!");
     });
 
     const promoBar = document.getElementById("top-promo-bar");
@@ -3487,7 +4439,9 @@
     document.querySelectorAll(".nav-btn").forEach((btn) => {
       btn.addEventListener("click", () => {
         const target = btn.getAttribute("data-nav");
-        if (target) navigateTo(target);
+        if (!target) return;
+        if (target === "lessons") appState.lessonUi.openId = null;
+        navigateTo(target);
       });
     });
 
@@ -3534,10 +4488,28 @@
       if (e.key === "Escape") {
         if (!modal.classList.contains("hidden")) modal.classList.add("hidden");
         closeMobileNav();
+        if (document.fullscreenElement && document.exitFullscreen) document.exitFullscreen();
+      }
+      if ((e.key === "ArrowLeft" || e.key === "ArrowRight") && appState.currentSection === "lessons" && appState.slideNav) {
+        const tag = e.target && e.target.tagName;
+        if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+        e.preventDefault();
+        if (e.key === "ArrowLeft") appState.slideNav.prev();
+        else appState.slideNav.next();
       }
     });
 
     document.addEventListener("click", (e) => {
+      const openLessonBtn = e.target.closest("[data-open-lesson]");
+      if (openLessonBtn) {
+        const lessonId = Number(openLessonBtn.getAttribute("data-open-lesson"));
+        if (LESSON_SLIDES.some((slot) => slot.id === lessonId)) {
+          appState.lessonUi.openId = lessonId;
+          navigateTo("lessons");
+        }
+        return;
+      }
+
       const toggleBtn = e.target.closest("[data-toggle-module]");
       if (toggleBtn) {
         toggleModuleComplete(toggleBtn.getAttribute("data-toggle-module"));
@@ -3566,18 +4538,13 @@
       }
     });
 
-    // Restore single-user session if valid
     const sessionRes = safeStorageGet(SESSION_KEY);
-    if (
-      sessionRes.ok &&
-      sessionRes.value &&
-      typeof sessionRes.value === "object" &&
-      sessionRes.value.version === STORAGE_VERSION &&
-      sessionRes.value.studentNumber === USER.studentNumber
-    ) {
-      showAuthenticatedApp(sessionRes.value);
+    const restored = sessionRes.ok ? readSession(sessionRes.value) : null;
+    if (restored) {
+      showAuthenticatedApp(restored);
       return;
-    } else if (!sessionRes.ok || sessionRes.value) {
+    }
+    if (!sessionRes.ok || sessionRes.value) {
       safeStorageRemove(SESSION_KEY);
     }
     showLoginScreen();
